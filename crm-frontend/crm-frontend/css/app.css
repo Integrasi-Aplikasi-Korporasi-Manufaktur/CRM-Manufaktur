@@ -1,0 +1,91 @@
+/* Gaya tambahan di luar kelas Tailwind */
+
+.nav-link {
+  display: block;
+  padding: 0.6rem 1.25rem;
+  color: rgb(255 255 255 / 0.75);
+  border-left: 3px solid transparent;
+}
+.nav-link:hover { color: #fff; background: rgb(255 255 255 / 0.05); }
+.nav-link.active {
+  color: #fff;
+  border-left-color: #6FB3BA;
+  background: rgb(255 255 255 / 0.08);
+  font-weight: 600;
+}
+
+/* Fokus keyboard yang jelas */
+:focus-visible {
+  outline: 2px solid #0E5A63;
+  outline-offset: 2px;
+}
+aside :focus-visible { outline-color: #9ED0D5; }
+
+/* Input & tombol dasar */
+.field {
+  width: 100%;
+  border: 1px solid #C9CEC8;
+  border-radius: 4px;
+  padding: 0.45rem 0.65rem;
+  background: #fff;
+  font: inherit;
+}
+.field:focus { border-color: #0E5A63; outline: none; box-shadow: 0 0 0 2px #E2EDEE; }
+.label { display: block; font-size: 0.875rem; color: #5E6B70; margin-bottom: 0.25rem; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem;
+  padding: 0.5rem 0.95rem; border-radius: 4px; font-weight: 600; font-size: 0.95rem;
+  border: 1px solid transparent; cursor: pointer; white-space: nowrap;
+}
+.btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.btn-primary { background: #0E5A63; color: #fff; }
+.btn-primary:hover:not(:disabled) { background: #0A434A; }
+.btn-secondary { background: #fff; color: #1B2528; border-color: #C9CEC8; }
+.btn-secondary:hover:not(:disabled) { border-color: #5E6B70; }
+.btn-danger { background: #fff; color: #B3261E; border-color: #E8B4AF; }
+.btn-danger:hover:not(:disabled) { background: #FBE7E5; }
+.btn-sm { padding: 0.3rem 0.6rem; font-size: 0.85rem; }
+
+/* Tabel data */
+.data-table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+.data-table th {
+  text-align: left; font-weight: 600; color: #5E6B70; font-size: 0.85rem;
+  padding: 0.6rem 0.75rem; border-bottom: 1px solid #D9DDD8; background: #FAFAF8;
+}
+.data-table td { padding: 0.65rem 0.75rem; border-bottom: 1px solid #ECEEEA; vertical-align: top; }
+.data-table tr.clickable { cursor: pointer; }
+.data-table tr.clickable:hover td { background: #F6F8F7; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Jalur status pesanan: digambar seperti lini produksi */
+.track { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); position: relative; }
+.track-stop { position: relative; text-align: center; padding-top: 2.1rem; }
+.track-stop::before {           /* rel penghubung */
+  content: ""; position: absolute; top: 0.85rem; left: -50%; right: 50%;
+  height: 4px; background: #D9DDD8;
+}
+.track-stop:first-child::before { display: none; }
+.track-stop.done::before, .track-stop.current::before { background: #0E5A63; }
+.track-dot {
+  position: absolute; top: 0.3rem; left: 50%; transform: translateX(-50%);
+  width: 1.15rem; height: 1.15rem; border-radius: 999px;
+  background: #fff; border: 3px solid #C9CEC8; z-index: 1;
+}
+.track-stop.done .track-dot { background: #0E5A63; border-color: #0E5A63; }
+.track-stop.current .track-dot { background: #fff; border-color: #0E5A63; box-shadow: 0 0 0 5px #E2EDEE; }
+.track-owner { font-size: 0.8rem; color: #5E6B70; }
+.track-stop.skipped .track-dot { border-style: dashed; }
+
+@media (max-width: 640px) {
+  .track { grid-template-columns: 1fr; gap: 0.4rem; }
+  .track-stop { text-align: left; padding: 0 0 0 2rem; }
+  .track-stop::before { display: none; }
+  .track-dot { left: 0.55rem; top: 0.15rem; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .track-stop.current .track-dot { transition: box-shadow 0.3s; }
+  #modal-panel { animation: modal-in 0.15s ease-out; }
+  @keyframes modal-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+}

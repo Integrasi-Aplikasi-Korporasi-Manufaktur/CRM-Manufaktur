@@ -1,0 +1,7 @@
+venv/
+__pycache__/
+*.pyc
+.env
+crm.db
+e2e_test.db
+.mypy_cache/
