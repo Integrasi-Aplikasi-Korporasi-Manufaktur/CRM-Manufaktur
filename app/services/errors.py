@@ -5,9 +5,12 @@ from fastapi import HTTPException, status
 class ExternalServiceError(HTTPException):
     def __init__(self, module: str, reason: str, *, upstream_status: int | None = None,
                  upstream_body=None):
+        rejected = upstream_status is not None and 400 <= upstream_status < 500
         super().__init__(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Modul {module} tidak dapat dihubungi: {reason}. Silakan coba lagi nanti.",
+            status_code=upstream_status if rejected else status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(f"Modul {module} menolak permintaan: {reason}"
+                    if rejected
+                    else f"Modul {module} tidak dapat dihubungi: {reason}. Silakan coba lagi nanti."),
         )
         self.module = module
         self.reason = reason

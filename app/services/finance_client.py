@@ -124,14 +124,16 @@ def _invoice_payload(payload: dict) -> dict:
 
 def create_invoice(payload: dict, request_id: str) -> dict:
     """Minta Keuangan menerbitkan invoice.
-    Mengembalikan {"invoice_id", "invoice_no", "total_minor", "due_date"}."""
+    Mengembalikan {"invoice_id", "invoice_no", "total_minor", "due_date",
+    "status", "advance_applied_minor", "receivable_minor"}."""
     if USE_MOCK_SERVICES:
         check_mock_failure("FINANCE")
         number = f"INV-{payload['order_number']}"
         due = date.fromisoformat(payload["invoice_date"]) + timedelta(days=payload["payment_term_days"])
-        return {"invoice_id": number, "invoice_no": number,
-                "total_minor": payload["total_amount"] + ppn(payload["total_amount"]),
-                "due_date": due.isoformat()}
+        total = payload["total_amount"] + ppn(payload["total_amount"])
+        return {"invoice_id": number, "invoice_no": number, "total_minor": total,
+                "due_date": due.isoformat(), "status": "ISSUED",
+                "advance_applied_minor": 0, "receivable_minor": total}
     raw = post_json("FINANCE", FINANCE_BASE_URL, "/invoices", _invoice_payload(payload), request_id)
     invoice_id = _first(raw, "invoice_id", "id")
     invoice_no = _first(raw, "invoice_no", "invoice_number")
@@ -140,6 +142,9 @@ def create_invoice(payload: dict, request_id: str) -> dict:
         "invoice_no": str(invoice_no) if invoice_no is not None else None,
         "total_minor": raw.get("total_minor"),
         "due_date": raw.get("due_date"),
+        "status": raw.get("status"),
+        "advance_applied_minor": raw.get("advance_applied_minor"),
+        "receivable_minor": raw.get("receivable_minor"),
     }
 
 

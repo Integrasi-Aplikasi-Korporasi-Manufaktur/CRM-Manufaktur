@@ -596,6 +596,7 @@ def main():
         check("Kirim ulang setelah Keuangan pulih -> invoice terbit, SYNCED",
               r.json()["sync_status"] == "SYNCED" and r.json()["invoice_number"] == f"INV-{ref2}", r)
 
+        config.FINANCE_DISCOUNT_PATH = ""
         no_disc = c.post("/v1/quotations/preview", json={"customer_id": cid, "items": [
             {"product_id": "OIL-001", "quantity": 3}]}).json()
         check("Endpoint diskon belum diisi -> diskon 0% dan Keuangan tidak dipanggil",
