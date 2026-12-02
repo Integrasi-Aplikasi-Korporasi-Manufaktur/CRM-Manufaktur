@@ -85,7 +85,7 @@ Alamat tanpa `/v1` di atas juga tersedia dengan `/v1` (kecuali `/oauth/token`, `
 | Keuangan | `POST /v1/customer-advances` | DP dicatat | `customer-advance:{so}` |
 | Keuangan | `POST /v1/invoices` | SCM melapor `SHIPPED` | `invoice:{so}` |
 | Keuangan | `POST /v1/credit-notes` | potongan harga komplain | `credit-note:{komplain}` |
-| Keuangan | `POST {FINANCE_DISCOUNT_PATH}` (usulan, belum ada) | isi/simpan quotation | - |
+| Keuangan | `POST /v1/discounts/calculate` | isi/simpan quotation | - |
 | Keuangan | `GET /v1/reports/aging` | halaman pelanggan (`GET /v1/finance/aging`) | - |
 | HRM | `POST /oauth/token` | sebelum memanggil API HRM | - |
 | HRM | `GET /api/v1/external/employees?role=sales` | pilih sales | - |
@@ -100,7 +100,7 @@ Alamat tanpa `/v1` di atas juga tersedia dengan `/v1` (kecuali `/oauth/token`, `
 ## Aturan bisnis
 - **DP wajib 30%** dari total sebelum PPN (`DP_PERCENT`) sebelum produksi untuk pelanggan baru
   (belum punya pesanan lunas) atau pesanan > Rp50.000.000. Nominal dihitung CRM.
-- **Diskon** tidak diisi manual. Dihitung Keuangan saat quotation disimpan (lihat usulan endpoint di bawah).
+- **Diskon** tidak diisi manual. Dihitung Keuangan saat quotation disimpan (lihat bagian endpoint diskon di bawah).
 - **Cek kredit dua kali**: saat konfirmasi (ditolak: `422 CREDIT_LIMIT_EXCEEDED`, tetap DRAFT) dan sebelum invoice (ditolak: invoice ditahan, `PENDING`).
 - **Komplain kualitas** wajib `lot_no`. Keputusan datang dari SCM; CRM hanya menerbitkan credit note
   (`POTONGAN_HARGA`, atau `PENGGANTIAN` yang tidak jadi diganti dengan alasan di `note`). Nilai diisi sebelum PPN.
@@ -114,20 +114,19 @@ ada sebagai cadangan. Halaman UI perlu dimuat ulang untuk melihat perubahan.
 |---|---|---|
 | SCM | `PATCH /sales-orders/{nomor}/status` | `{"status": "IN_PRODUCTION" / "READY_TO_SHIP" / "SHIPPED", "shipment_no": "..."}` |
 | SCM | `PATCH /complaints/{nomor}/status` | `{"status": "DIPROSES" / "PENGGANTIAN_DIKIRIM" / "SELESAI", "decision": "DITOLAK" / "PENGGANTIAN" / "POTONGAN_HARGA", "note": "..."}` |
-| Keuangan | `POST /api/v1/external/invoices/{invoice_no}/payment-callback` | `{"sales_order_id", "status", "paid_minor", "outstanding_minor"}` |
+| Keuangan | `POST /api/v1/external/invoices/{invoice_no}/payment-callback` | `{"sales_order_id", "status", "paid_minor", "outstanding_minor", "currency"}`; status `UNPAID`/`PARTIAL`/`PAID`; `PARTIAL` = `PARTIALLY_PAID` di Keuangan |
 | HRM | `PATCH /v1/manpower-requests/{request_code}/status` | `{"status": "BELUM_CEK" / "OPEN" / "REJECTED" / "FILLED" / "CLOSED", "finance_reference": "..."}` |
 
 Kode Keuangan sudah mengirim callback pembayaran. Callback SCM dan HRM harus dibuat di aplikasi mereka.
 
-## Usulan endpoint diskon untuk Keuangan (belum ada)
-`POST /v1/discounts/calculate`, lalu isi `FINANCE_DISCOUNT_PATH=/discounts/calculate`.
+## Endpoint diskon Keuangan
+`POST /v1/discounts/calculate`, dipanggil ke `FINANCE_DISCOUNT_PATH` (default `/discounts/calculate`, relatif ke `FINANCE_BASE_URL`).
 
 ```json
 {"customer_id": "CUST-001", "customer_type": "B2B",
  "items": [{"product_id": "OIL-001", "quantity": 100, "unit_price_minor": 45000}]}
 ```
-Balasan: `{"items": [{"product_id": "OIL-001", "discount_percent": 5}]}` (bilangan bulat 0-100, semua produk).
-Selama path kosong, diskon 0%. Jika path terisi tetapi Keuangan gagal, quotation tidak disimpan.
+Balasan: `{"items": [{"product_id": "OIL-001", "discount_percent": 5}]}` (bilangan bulat 0-100, semua produk). Tier: `>=500` = 10%, `>=100` = 5%, selain itu 0%. Jika path sengaja dikosongkan, diskon 0%; jika path terisi tetapi Keuangan gagal, quotation tidak disimpan.
 
 ## Menyambung ke modul asli
 Isi `.env` (`USE_MOCK_SERVICES=false`). Dengan ngrok cukup isi `FINANCE_NGROK_URL`, `HRM_NGROK_URL`, `SCM_NGROK_URL`.
