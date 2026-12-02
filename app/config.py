@@ -56,9 +56,8 @@ HRM_BASE_URL = _base_url("HRM", "/api/v1/external")
 SCM_BASE_URL = _base_url("SCM", "/v1/scm")
 FINANCE_BASE_URL = _base_url("FINANCE", "/v1")
 
-# Endpoint hitung diskon di Keuangan BELUM ADA di kode mereka. Kosong = diskon 0%.
-# Setelah Keuangan membuatnya, isi path-nya (usulan: /discounts/calculate).
-FINANCE_DISCOUNT_PATH = os.getenv("FINANCE_DISCOUNT_PATH", "").strip()
+# Endpoint hitung diskon di Keuangan. Kosongkan env untuk mematikan pemanggilan (diskon 0%).
+FINANCE_DISCOUNT_PATH = os.getenv("FINANCE_DISCOUNT_PATH", "/discounts/calculate").strip()
 
 # Path daftar karyawan di HRM. HRM belum menetapkan nama endpoint-nya,
 # jadi dibuat bisa diubah tanpa menyentuh kode.

@@ -312,11 +312,15 @@ def _send_invoice(order: SalesOrder) -> str | None:
         return "Pembuatan invoice: respons Keuangan tidak berisi invoice_id"
     order.invoice_id = str(invoice_id or invoice_no)
     order.invoice_number = str(invoice_no or invoice_id)
-    order.invoice_total = result.get("total_minor")
-    order.outstanding_amount = result.get("total_minor")
     if result.get("due_date"):
         order.invoice_due_date = date.fromisoformat(str(result["due_date"])[:10])
-    order.payment_status = "UNPAID"
+    order.invoice_total = result.get("total_minor")
+    receivable = result.get("receivable_minor")
+    order.outstanding_amount = receivable if receivable is not None else result.get("total_minor")
+    if receivable is not None and result.get("total_minor") is not None:
+        order.paid_amount = max(0, int(result["total_minor"]) - int(receivable))
+    status_map = {"ISSUED": "UNPAID", "PARTIALLY_PAID": "PARTIAL", "PAID": "PAID"}
+    order.payment_status = status_map.get(str(result.get("status") or ""), "UNPAID")
     return None
 
 
@@ -758,7 +762,11 @@ def invoice_payment_callback(
     if payload.sales_order_id and payload.sales_order_id not in {order.order_number, str(order.id)}:
         raise HTTPException(status_code=409, detail="sales_order_id tidak cocok dengan invoice ini")
     if caller_is_unauthenticated(request) and (
-        payload.sales_order_id != order.order_number or idempotency_key != f"invoice:{order.order_number}"
+        payload.sales_order_id != order.order_number
+        or not (
+            idempotency_key == f"invoice:{order.order_number}"
+            or idempotency_key.startswith(f"invoice:{order.order_number}:")
+        )
     ):
         raise HTTPException(status_code=401, detail="Callback tanpa kunci harus membawa sales_order_id dan "
                                                     "Idempotency-Key yang cocok dengan invoice")
