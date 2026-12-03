@@ -63,7 +63,7 @@ terpisah sehingga `crm.db` tidak tersentuh.
 | Pemanggil | Endpoint | Kunci | Keterangan |
 |---|---|---|---|
 | HRM | `POST /oauth/token` | client id + secret | Menukar kredensial jadi token (1 jam) |
-| HRM | `PATCH /v1/manpower-requests/{kode}/status` | wajib (HRM) | Status anggaran/lowongan |
+| HRM | `PATCH /v1/manpower-requests/{kode}/status` | belum dipakai | Masa depan: status anggaran/lowongan |
 | HRM | `GET /v1/sales/komisi?periode=YYYY-MM` | wajib (HRM) | `items[kode_karyawan, nama, total_komisi, jumlah_deal]` |
 | HRM | `GET /health` | - | Cek server |
 | Keuangan | `POST /api/v1/external/invoices/{invoice_no}/payment-callback` | wajib* | `UNPAID`/`PARTIAL`/`PAID`/`FAILED`; `PAID` menyelesaikan pesanan |
