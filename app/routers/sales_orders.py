@@ -85,6 +85,7 @@ STATUS_OWNER: dict[SalesOrderStatus, SourceModule] = {
     S.READY_TO_SHIP: SourceModule.SCM,
     S.SHIPPED: SourceModule.SCM,
     S.COMPLETED: SourceModule.FINANCE,
+    S.CANCELLED: SourceModule.CRM,
 }
 
 # Perpindahan satu langkah yang boleh dilakukan modul lain lewat PATCH /status
@@ -573,6 +574,37 @@ def confirm_sales_order(order_id: int, db: Session = Depends(get_db)):
     db.refresh(order)
     return _to_out(order, SalesOrderDetail, hrm_client.get_sales_name_map())
 
+
+@router.post("/sales-orders/{order_id}/cancel", response_model=SalesOrderDetail)
+def cancel_sales_order(order_id: int, db: Session = Depends(get_db)):
+    """Batalkan pesanan hanya pada tahap aman: belum ada DP, belum dikirim ke SCM, belum ada invoice.
+    Kasus ber-DP/ber-invoice ditolak 409: refund DP atau koreksi invoice adalah alur Keuangan terpisah."""
+    order = get_order_or_404(db, order_id)
+    if order.invoice_id:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Invoice {order.invoice_id} sudah terbit; koreksi lewat credit note di Keuangan, bukan cancel SO",
+        )
+    if order.advance_reference:
+        raise HTTPException(
+            status_code=409,
+            detail="DP sudah diterima di Keuangan; pembatalan memerlukan refund DP lewat Keuangan",
+        )
+    if order.production_request_id:
+        raise HTTPException(
+            status_code=409,
+            detail="Pesanan sudah dikirim ke SCM; produksi harus dihentikan di SCM dulu",
+        )
+    if order.status not in (S.DRAFT, S.CONFIRMED):
+        raise HTTPException(
+            status_code=409,
+            detail=f"Pesanan berstatus {order.status.value}; hanya DRAFT/CONFIRMED yang bisa dibatalkan",
+        )
+    _record_status(order, S.CANCELLED, SourceModule.CRM,
+                   "Dibatalkan CRM pada tahap aman (tanpa DP, tanpa invoice, tanpa produksi)")
+    db.commit()
+    db.refresh(order)
+    return _to_out(order, SalesOrderDetail, hrm_client.get_sales_name_map())
 
 @router.post("/sales-orders/{order_id}/retry-sync", response_model=SalesOrderDetail)
 def retry_sync(order_id: int, db: Session = Depends(get_db)):
