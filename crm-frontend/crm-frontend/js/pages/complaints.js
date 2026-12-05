@@ -140,7 +140,7 @@ export async function renderComplaints(container) {
       title: `Simulasi SCM: ${c.complaint_number}`,
       submitText: "Kirim pembaruan",
       body: `
-        <p class="text-sm text-steel">Di sistem asli, SCM memanggil <code>PATCH /v1/complaints/${c.id}/status</code> dengan header X-API-Key.</p>
+        <p class="text-sm text-steel">Di sistem asli, SCM memanggil <code>PATCH /v1/crm/complaints/${esc(c.complaint_number)}/status</code> dengan header X-API-Key.</p>
         ${field("Status penanganan", `<select class="field" name="status">${c.status === "RESOLVED"
           ? `<option value="RESOLVED">${esc(label("complaint", "RESOLVED"))}</option>` : nextStatusOptions(c.status)}</select>`)}
         ${c.scm_decision ? "" : field("Keputusan SCM", `<select class="field" name="decision"><option value="">Belum diputuskan</option>
@@ -153,7 +153,7 @@ export async function renderComplaints(container) {
         }
         const body = { status: v.status, note: v.note };
         if (v.decision) body.decision = v.decision;
-        await api.patch(`/complaints/${c.id}/status`, body, { "X-API-Key": keys.SCM });
+        await api.patch(`/crm/complaints/${c.complaint_number}/status`, body, { "X-API-Key": keys.SCM });
         toast(`Status komplain: ${label("complaint", v.status)}`);
         load();
       },

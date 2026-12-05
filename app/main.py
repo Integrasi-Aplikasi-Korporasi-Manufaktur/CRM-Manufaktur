@@ -72,5 +72,4 @@ app.include_router(oauth.router)
 
 # Alamat di luar /v1 yang ditulis kelompok lain di kontraknya
 app.include_router(sales_orders.compat_router)
-app.include_router(complaints.compat_router)
 app.include_router(customers.compat_router)

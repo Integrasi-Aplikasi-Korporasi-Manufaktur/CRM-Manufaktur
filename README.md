@@ -70,10 +70,10 @@ terpisah sehingga `crm.db` tidak tersentuh.
 | Keuangan | `PATCH /sales-orders/{ref}/status` | wajib (Keuangan) | `COMPLETED` |
 | Keuangan | `GET /customers/{ref}`, `GET /sales-orders/{ref}` | - | `credit_limit_minor`, termin, `currency: IDR` |
 | SCM | `PATCH /sales-orders/{ref}/status` | wajib (SCM) | `IN_PRODUCTION`, `READY_TO_SHIP`, `SHIPPED`; juga `/v1/crm/orders/{ref}/status` |
-| SCM | `PATCH /complaints/{ref}/status` | wajib (SCM) | `DIPROSES`, `PENGGANTIAN_DIKIRIM`, `SELESAI` + `decision`: `DITOLAK`/`PENGGANTIAN`/`POTONGAN_HARGA` |
+| SCM | `PATCH /v1/crm/complaints/{nomor}/status` | wajib (SCM) | `DIPROSES`, `PENGGANTIAN_DIKIRIM`, `SELESAI` + `decision`: `DITOLAK`/`PENGGANTIAN`/`POTONGAN_HARGA` |
 
 \* Lihat `ALLOW_UNAUTH_FINANCE_CALLBACK` di bagian "Menyambung ke modul asli".
-Alamat tanpa `/v1` di atas juga tersedia dengan `/v1` (kecuali `/oauth/token`, `/health`, dan `/api/v1/external/...`).
+Alamat tanpa `/v1` di atas juga tersedia dengan `/v1` (kecuali `/oauth/token`, `/health`, dan `/api/v1/external/...`). Callback komplain SCM hanya di `/v1/crm/complaints/{nomor}/status`.
 `GET /v1/sales-commissions?period=` dan `GET /v1/sales-orders` tetap ada.
 
 ### Dipanggil CRM ke modul lain
@@ -113,7 +113,7 @@ ada sebagai cadangan. Halaman UI perlu dimuat ulang untuk melihat perubahan.
 | Pengirim | Endpoint | Body |
 |---|---|---|
 | SCM | `PATCH /sales-orders/{nomor}/status` | `{"status": "IN_PRODUCTION" / "READY_TO_SHIP" / "SHIPPED", "shipment_no": "..."}` |
-| SCM | `PATCH /complaints/{nomor}/status` | `{"status": "DIPROSES" / "PENGGANTIAN_DIKIRIM" / "SELESAI", "decision": "DITOLAK" / "PENGGANTIAN" / "POTONGAN_HARGA", "note": "..."}` |
+| SCM | `PATCH /v1/crm/complaints/{nomor}/status` | `{"status": "DIPROSES" / "PENGGANTIAN_DIKIRIM" / "SELESAI", "decision": "DITOLAK" / "PENGGANTIAN" / "POTONGAN_HARGA", "note": "..."}` |
 | Keuangan | `POST /api/v1/external/invoices/{invoice_no}/payment-callback` | `{"sales_order_id", "status", "paid_minor", "outstanding_minor", "currency"}`; status `UNPAID`/`PARTIAL`/`PAID`; `PARTIAL` = `PARTIALLY_PAID` di Keuangan |
 | HRM | `PATCH /v1/manpower-requests/{request_code}/status` | `{"status": "BELUM_CEK" / "OPEN" / "REJECTED" / "FILLED" / "CLOSED", "finance_reference": "..."}` |
 

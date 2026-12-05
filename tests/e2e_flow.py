@@ -247,16 +247,16 @@ def main():
         cid = body["id"]
         r = c.patch(f"/v1/complaints/{cid}", json={"status": "RESOLVED"})
         check("CRM tidak boleh ubah status komplain yang ditangani SCM (409)", r.status_code == 409, r)
-        r = c.patch(f"/v1/complaints/{cid}/status", json={"status": "IN_PROGRESS"}, headers=FINANCE)
+        r = c.patch(f"/v1/crm/complaints/{cid}/status", json={"status": "IN_PROGRESS"}, headers=FINANCE)
         check("Keuangan tidak boleh callback komplain (403)", r.status_code == 403, r)
-        r = c.patch(f"/v1/complaints/{cid}/status", json={"status": "IN_PROGRESS", "note": "Dicek QC"}, headers=SCM)
+        r = c.patch(f"/v1/crm/complaints/{cid}/status", json={"status": "IN_PROGRESS", "note": "Dicek QC"}, headers=SCM)
         check("SCM -> IN_PROGRESS", r.status_code == 200 and r.json()["status"] == "IN_PROGRESS", r)
-        r = c.patch(f"/v1/complaints/{cid}/status",
+        r = c.patch(f"/v1/crm/complaints/{cid}/status",
                     json={"status": "REPLACEMENT_SENT", "note": "Pengganti dikirim"}, headers=SCM)
         check("SCM -> REPLACEMENT_SENT", r.status_code == 200, r)
-        r = c.patch(f"/v1/complaints/{cid}/status", json={"status": "RESOLVED"}, headers=SCM)
+        r = c.patch(f"/v1/crm/complaints/{cid}/status", json={"status": "RESOLVED"}, headers=SCM)
         check("SCM -> RESOLVED, resolved_at terisi", r.json().get("resolved_at") is not None, r)
-        r = c.patch(f"/v1/complaints/{cid}/status", json={"status": "IN_PROGRESS"}, headers=SCM)
+        r = c.patch(f"/v1/crm/complaints/{cid}/status", json={"status": "IN_PROGRESS"}, headers=SCM)
         check("Komplain RESOLVED tidak bisa diubah (409)", r.status_code == 409, r)
 
         r = c.post("/v1/complaints", json={
@@ -444,14 +444,14 @@ def main():
         r = c.post(f"/v1/complaints/{cmp_id}/sync-scm")
         check("sync-scm komplain: INVESTIGATING -> IN_PROGRESS + catatan",
               r.json()["status"] == "IN_PROGRESS" and "Sedang dicek QC" in (r.json()["resolution_note"] or ""), r)
-        r = c.patch(f"/v1/complaints/{cmp_id}/status", json={"status": "RESOLVED"}, headers=SCM)
+        r = c.patch(f"/v1/crm/complaints/{cmp_id}/status", json={"status": "RESOLVED"}, headers=SCM)
         check("Callback SCM RESOLVED tetap diterima", r.status_code == 200 and r.json()["status"] == "RESOLVED", r)
         r = c.post(f"/v1/complaints/{cmp_id}/sync-scm")
         check("sync-scm setelah RESOLVED tidak memundurkan status", r.json()["status"] == "RESOLVED", r)
         r = c.post("/v1/complaints", json={
             "sales_order_id": o12["id"], "category": "QUALITY", "lot_no": "LOT-C", "description": "Kemasan filter rusak",
         })
-        r = c.patch(f"/v1/complaints/{r.json()['id']}/status", json={"status": "INVESTIGATING"}, headers=SCM)
+        r = c.patch(f"/v1/crm/complaints/{r.json()['id']}/status", json={"status": "INVESTIGATING"}, headers=SCM)
         check("Callback pakai nama status SCM (INVESTIGATING) -> IN_PROGRESS",
               r.status_code == 200 and r.json()["status"] == "IN_PROGRESS", r)
 
@@ -460,9 +460,9 @@ def main():
         k = r.json()
         for sent, stored in (("DIPROSES", "IN_PROGRESS"), ("PENGGANTIAN_DIKIRIM", "REPLACEMENT_SENT"),
                              ("SELESAI", "RESOLVED")):
-            r = c.patch(f"/complaints/{k['complaint_number']}/status",
+            r = c.patch(f"/v1/crm/complaints/{k['complaint_number']}/status",
                         json={"status": sent, "decision": "PENGGANTIAN"}, headers=SCM)
-            check(f"PATCH /complaints/{{nomor}}/status tanpa /v1: {sent} -> {stored}",
+            check(f"PATCH /v1/crm/complaints/{{nomor}}/status: {sent} -> {stored}",
                   r.status_code == 200 and r.json()["status"] == stored and r.json()["lot_no"] == "LOT-F", r)
 
         # ------------------------------------------------------------------
@@ -533,7 +533,7 @@ def main():
         dec = f"/v1/complaints/{qc['id']}/decision"
         r = c.patch(dec, json={"decision": "POTONGAN_HARGA", "credit_amount": 100_000})
         check("Sebelum SCM memutuskan -> 409", r.status_code == 409, r)
-        r = c.patch(f"/v1/complaints/{qc['id']}/status",
+        r = c.patch(f"/v1/crm/complaints/{qc['id']}/status",
                     json={"status": "DIPROSES", "decision": "PENGGANTIAN"}, headers=SCM)
         check("Keputusan SCM tersimpan", r.json()["scm_decision"] == "PENGGANTIAN", r)
         r = c.patch(dec, json={"decision": "POTONGAN_HARGA"})

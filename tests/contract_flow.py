@@ -683,7 +683,7 @@ def main():
         r = c.post("/v1/complaints", json={"sales_order_id": o3["id"], "category": "QUALITY", "lot_no": "LOT-2",
                                            "description": "Elemen filter udara robek"})
         qc3 = r.json()
-        c.patch(f"/complaints/{qc3['complaint_number']}/status", headers=SCM_KEY,
+        c.patch(f"/v1/crm/complaints/{qc3['complaint_number']}/status", headers=SCM_KEY,
                 json={"status": "SELESAI", "decision": "POTONGAN_HARGA"})
         r = c.patch(f"/v1/complaints/{qc3['id']}/decision",
                     json={"decision": "POTONGAN_HARGA", "credit_amount": 50_000})

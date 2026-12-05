@@ -12,7 +12,7 @@ Endpoint (semua diawali /v1):
     POST   /complaints/{id}/credit-note  kirim ulang credit note jika sebelumnya gagal
 
   Dipakai SCM (wajib header X-API-Key):
-    PATCH  /complaints/{id}/status       callback status penanganan komplain kualitas
+    PATCH  /crm/complaints/{nomor}/status callback status penanganan komplain kualitas (alamat SCM)
                                          (nama status SCM RECEIVED/INVESTIGATING juga diterima)
 
   Dipakai frontend/CRM untuk membaca SCM:
@@ -50,8 +50,6 @@ from app.services import finance_client, scm_client
 from app.services.errors import ExternalServiceError
 
 router = APIRouter(tags=["Komplain"])
-# PATCH /complaints/{id}/status tanpa /v1, seperti ditulis di kontrak bersama
-compat_router = APIRouter(tags=["Kompatibilitas kontrak modul lain"])
 
 SCM_DECISIONS = {ComplaintDecision.DITOLAK, ComplaintDecision.PENGGANTIAN, ComplaintDecision.POTONGAN_HARGA}
 
@@ -157,7 +155,7 @@ def _forward_to_scm(complaint: Complaint) -> str | None:
             {"product_id": i.product_id, "product_name": i.product_name, "quantity": i.quantity}
             for i in order.items
         ],
-        "callback_url": f"/complaints/{complaint.complaint_number}/status",
+        "callback_url": f"/v1/crm/complaints/{complaint.complaint_number}/status",
     }
     try:
         result = scm_client.forward_quality_complaint(
@@ -292,7 +290,7 @@ def forward_complaint(complaint_id: int, db: Session = Depends(get_db)):
 # Endpoint untuk SCM
 # ---------------------------------------------------------------------------
 @router.patch(
-    "/complaints/{complaint_ref}/status",
+    "/crm/complaints/{complaint_ref}/status",
     response_model=ComplaintOut,
     tags=["Integrasi SCM & Keuangan"],
 )
@@ -318,12 +316,6 @@ def update_status_by_scm(
     db.commit()
     db.refresh(complaint)
     return _to_out(complaint)
-
-
-compat_router.add_api_route(
-    "/complaints/{complaint_ref}/status", update_status_by_scm,
-    methods=["PATCH"], response_model=ComplaintOut,
-)
 
 
 @router.post("/complaints/{complaint_id}/sync-scm", response_model=ComplaintOut, tags=["Integrasi SCM"])
