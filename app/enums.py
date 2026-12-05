@@ -32,6 +32,7 @@ class SalesOrderStatus(str, Enum):
     READY_TO_SHIP = "READY_TO_SHIP"  # Siap Kirim     -> diubah SCM
     SHIPPED = "SHIPPED"              # Dikirim        -> diubah SCM (memicu invoice)
     COMPLETED = "COMPLETED"          # Selesai        -> diubah Keuangan
+    CANCELLED = "CANCELLED"          # Dibatalkan     -> diubah CRM (hanya tahap aman, tanpa DP/invoice/produksi)
 
 
 class SourceModule(str, Enum):

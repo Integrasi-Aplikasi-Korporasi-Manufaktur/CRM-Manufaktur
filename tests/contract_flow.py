@@ -734,6 +734,19 @@ def main():
         check("items[kode_karyawan, total_komisi, jumlah_deal] per periode",
               r.status_code == 200 and item and item["total_komisi"] > 0 and item["jumlah_deal"] >= 1, r)
 
+        section("12. Pembatalan SO tahap aman")
+        r = c.post("/v1/quotations", json={"customer_id": cid, "sales_id": "EMP-005",
+                                           "items": [{"product_id": "OIL-001", "quantity": 1}]})
+        qx = r.json()["id"]
+        c.patch(f"/v1/quotations/{qx}/status", json={"status": "SENT"})
+        c.patch(f"/v1/quotations/{qx}/status", json={"status": "APPROVED"})
+        rx = c.post("/v1/sales-orders", json={"quotation_id": qx})
+        r = c.post(f"/v1/sales-orders/{rx.json()['id']}/cancel")
+        check("Cancel SO DRAFT tanpa DP/invoice/produksi -> CANCELLED",
+              r.status_code == 200 and r.json()["status"] == "CANCELLED", r)
+        r = c.post(f"/v1/sales-orders/{oid}/cancel")
+        check("Cancel SO yang sudah berinvoice/produksi -> 409", r.status_code == 409, r)
+
     engine.dispose()
     if TEST_DB.exists():
         TEST_DB.unlink()

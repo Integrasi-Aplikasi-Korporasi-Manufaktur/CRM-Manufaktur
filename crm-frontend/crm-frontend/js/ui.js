@@ -41,7 +41,7 @@ export const LABELS = {
   order: {
     DRAFT: ["Draft", "neutral"], CONFIRMED: ["Dikonfirmasi", "info"],
     IN_PRODUCTION: ["Diproduksi", "info"], READY_TO_SHIP: ["Siap kirim", "info"],
-    SHIPPED: ["Dikirim", "info"], COMPLETED: ["Selesai", "ok"],
+    SHIPPED: ["Dikirim", "info"], COMPLETED: ["Selesai", "ok"], CANCELLED: ["Dibatalkan", "danger"],
   },
   quotation: {
     DRAFT: ["Draft", "neutral"], SENT: ["Terkirim", "info"],
