@@ -305,8 +305,10 @@ def make_scm():
             return {"id": S.requests[key], "status": "RECEIVED"}
         rid = f"PRQ-{len(S.requests) + 1:04d}"
         S.requests[key] = rid
-        S.production[rid] = {"status": "RECEIVED"}
-        return {"id": rid, "status": "RECEIVED"}
+        # seperti kode SCM: bahan cukup -> MATERIAL_READY di balasan (tanpa callback), kurang -> MATERIAL_SHORTAGE
+        status = "MATERIAL_SHORTAGE" if any(i["product_id"] == "AIR-001" for i in body.get("items", [])) else "MATERIAL_READY"
+        S.production[rid] = {"status": status}
+        return {"id": rid, "production_request_id": rid, "status": status}
 
     @api.get("/v1/scm/production-requests/{rid}")
     async def get_pr(rid: str, request: Request):
@@ -522,6 +524,8 @@ def main():
               pr_call["headers"].get("idempotency-key") == f"production-request:{ref}" and pr_call["headers"].get("x-request-id"))
         check("production_request_id dari SCM tersimpan (PRQ-0001), SYNCED",
               body["production_request_id"] == "PRQ-0001" and body["sync_status"] == "SYNCED", r)
+        check("Balasan SCM MATERIAL_READY (bahan cukup) -> langsung Diproduksi tanpa klik tombol",
+              body["status"] == "IN_PRODUCTION" and body["production_status"] == "MATERIAL_READY", r)
 
         # ------------------------------------------------------------------
         section("4. SCM: CRM membaca status, SCM memanggil balik SHIPPED")
@@ -582,7 +586,7 @@ def main():
         tokens_before = FIN.token_serial
         r = c.post(f"/v1/sales-orders/{o2['id']}/confirm")
         check("Token dicabut -> CRM minta token baru otomatis (401 lalu ulang) dan pesanan tetap terkonfirmasi",
-              r.status_code == 200 and r.json()["status"] == "CONFIRMED" and FIN.token_serial == tokens_before + 1, r)
+              r.status_code == 200 and r.json()["status"] in {"CONFIRMED", "IN_PRODUCTION"} and FIN.token_serial == tokens_before + 1, r)
 
         FIN.invoice_error = True
         ref2 = o2["order_number"]
@@ -644,6 +648,8 @@ def main():
         DOWN.discard("scm.test")
         r = c.post(f"/v1/sales-orders/{o3['id']}/retry-sync")
         check("SCM pulih -> kirim ulang berhasil", r.json()["sync_status"] == "SYNCED" and r.json()["production_request_id"], r)
+        check("Balasan SCM MATERIAL_SHORTAGE (bahan kurang) -> tetap Dikonfirmasi, status SCM dicatat",
+              r.json()["status"] == "CONFIRMED" and r.json()["production_status"] == "MATERIAL_SHORTAGE", r)
         DOWN.add("finance.test")
         r = c.post(f"/v1/sales-orders/{o3['id']}/retry-sync")
         check("Retry saat tidak ada yang tertunda ditolak (400)", r.status_code == 400, r)

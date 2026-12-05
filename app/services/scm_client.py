@@ -140,13 +140,18 @@ def _production_payload(payload: dict) -> dict:
 
 def create_production_request(payload: dict, request_id: str) -> dict:
     """Kirim pesanan ke SCM (POST /production-requests).
-    Mengembalikan {"production_request_id": "..."}."""
+    Mengembalikan {"production_request_id": "...", "status": "..."}.
+
+    Jika bahan sudah cukup saat pesanan masuk, SCM menjawab status MATERIAL_READY di balasan ini
+    dan sengaja TIDAK mengirim callback (CRM masih menunggu balasan), jadi CRM membacanya di sini."""
     if USE_MOCK_SERVICES:
         check_mock_failure("SCM")
         return {"production_request_id": f"PR-{payload['order_number']}"}
     raw = post_json("SCM", SCM_BASE_URL, "/production-requests", _production_payload(payload), request_id)
     ref = _first(raw, "production_request_id", "id", "request_id", "production_request_no")
-    return {"production_request_id": str(ref) if ref is not None else None, "raw": raw}
+    status = _first(raw, "status", "state")
+    return {"production_request_id": str(ref) if ref is not None else None,
+            "status": str(status).upper() if status else None, "raw": raw}
 
 
 def get_production_request(reference_id: str) -> dict | None:

@@ -274,7 +274,22 @@ def _send_production_request(order: SalesOrder) -> str | None:
     if not pr_id:
         return "Perintah produksi ke SCM: respons tidak berisi id permintaan produksi"
     order.production_request_id = str(pr_id)
+    _apply_status_from_scm_reply(order, result.get("status"))
     return None
+
+
+def _apply_status_from_scm_reply(order: SalesOrder, raw: str | None) -> None:
+    """Status di balasan POST /production-requests (mis. MATERIAL_READY = bahan sudah cukup).
+    Status yang belum punya padanan (MATERIAL_SHORTAGE, RECEIVED) hanya dicatat."""
+    if not raw:
+        return
+    order.production_status = raw
+    try:
+        target = SalesOrderStatus(normalize_order_status(raw))
+    except ValueError:
+        return
+    if target in {S.IN_PRODUCTION, S.READY_TO_SHIP} and order.status in SCM_CHAIN             and SCM_CHAIN.index(target) > SCM_CHAIN.index(order.status):
+        _apply_external_status(order, target, SourceModule.SCM, f"Dari balasan SCM saat pesanan diterima (status {raw})")
 
 
 def _send_invoice(order: SalesOrder) -> str | None:
