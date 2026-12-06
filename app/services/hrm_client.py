@@ -149,5 +149,8 @@ def get_manpower_request(reference_id: str) -> dict | None:
     for raw in _as_list(data or []):
         if str(_first(raw, "request_code", "id")) == str(reference_id):
             return {"manpower_request_id": reference_id, "status": combine_manpower_status(raw),
-                    "finance_reference": _first(raw, "finance_reference", "budget_reference", "reference_no")}
+                    # HRM mengirim `finance_reference`; `finance_ref` diterima sebagai toleransi
+                    # untuk respons lama yang masih memakai nama kolom internal.
+                    "finance_reference": _first(raw, "finance_reference", "finance_ref",
+                                                "budget_reference", "reference_no")}
     return None

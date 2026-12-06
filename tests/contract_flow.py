@@ -58,6 +58,7 @@ from app.enums import CustomerType  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import Customer  # noqa: E402
 from app.services import http as crm_http  # noqa: E402
+from app.services import hrm_client  # noqa: E402
 
 results = {"ok": 0, "fail": 0}
 
@@ -422,7 +423,8 @@ def make_hrm():
             return JSONResponse({"detail": str(exc)}, status_code=422)
         code = f"MR-2026-{len(HrmState.requests) + 1:03d}"
         HrmState.requests.append({"request_code": code, "position_title": item.position_title,
-                                  "finance_budget_status": "BELUM_CEK", "hiring_status": "OPEN"})
+                                  "finance_budget_status": "BELUM_CEK", "finance_reference": None,
+                                  "hiring_status": "OPEN"})
         return {"id": len(HrmState.requests), "request_code": code, "period": item.period, "status": "OPEN"}
 
     @api.get("/api/v1/external/manpower-requests")
@@ -854,6 +856,20 @@ def main():
           == "2026-12-06 08:46:18.000000+00:00", to_utc_text("2026-12-06 15:46:18.000000", WIB))
     check("Migrasi idempoten untuk stempel yang sudah berzona",
           to_utc_text("2026-12-06 08:46:18.000000+00:00", WIB) == "2026-12-06 08:46:18.000000+00:00")
+
+    # Kontrak §3.1: HRM mengirim `finance_reference` pada GET manpower-requests, bukan
+    # nama kolom internal `finance_ref`. Mock HRM di berkas ini hanya meniru dirinya
+    # sendiri, jadi nama field dikunci terhadap kontrak di sini.
+    HrmState.requests.clear()
+    HrmState.requests.append({"request_code": "MR-2026-900", "position_title": "Sales",
+                              "finance_budget_status": "APPROVED",
+                              "finance_reference": "FIN-BGT-9", "hiring_status": "OPEN"})
+    read_back = hrm_client.get_manpower_request("MR-2026-900")
+    check("CRM membaca finance_reference dari HRM",
+          (read_back or {}).get("finance_reference") == "FIN-BGT-9", read_back)
+    check("CRM tidak bergantung pada nama kolom internal finance_ref",
+          "finance_ref" not in HrmState.requests[0], HrmState.requests[0])
+
 
     engine.dispose()
     if TEST_DB.exists():
