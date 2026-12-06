@@ -12,7 +12,7 @@ from app import models  # noqa: F401  (memastikan semua tabel terdaftar)
 from app.config import FRONTEND_ORIGIN_REGEX, FRONTEND_ORIGINS, USE_MOCK_SERVICES
 from app.database import Base, engine
 from app import errors
-from app.migrate import ensure_columns
+from app.migrate import ensure_columns, utc_normalize
 from app.routers import complaints, customers, leads, manpower, oauth, quotations, reports, sales_orders
 
 API_PREFIX = "/v1"
@@ -23,6 +23,7 @@ async def lifespan(_app: FastAPI):
     # Membuat semua tabel jika belum ada (cukup untuk SQLite di tugas ini)
     Base.metadata.create_all(bind=engine)
     ensure_columns(engine)  # tambah kolom baru jika crm.db lama masih dipakai
+    utc_normalize(engine)  # stempel lama berjam lokal -> UTC berzona (idempoten)
     yield
 
 

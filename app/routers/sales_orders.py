@@ -46,6 +46,7 @@ Penanganan gangguan (Subbab 2.6 poin 3):
 """
 from datetime import date, datetime, timedelta, timezone
 
+from app.clock import local_date, utc_day_bounds, utcnow
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, object_session
@@ -140,7 +141,7 @@ def resolve_order(db: Session, ref: str) -> SalesOrder:
 
 def _generate_order_number(db: Session) -> str:
     """Format: SO-202611-0001 (nomor urut per bulan)."""
-    prefix = f"SO-{datetime.now():%Y%m}-"
+    prefix = f"SO-{local_date():%Y%m}-"
     seq = db.query(SalesOrder).filter(SalesOrder.order_number.like(f"{prefix}%")).count() + 1
     number = f"{prefix}{seq:04d}"
     while db.query(SalesOrder).filter(SalesOrder.order_number == number).first():
@@ -231,7 +232,7 @@ def _needs_advance(order: SalesOrder) -> bool:
 def _send_advance(order: SalesOrder) -> str | None:
     """Catat DP di Keuangan. Kunci customer-advance:{sales_order_id} dan isi request sama
     di setiap percobaan. Mengembalikan pesan error atau None."""
-    received_on = (order.advance_received_at or datetime.now()).date()
+    received_on = local_date(order.advance_received_at)
     payload = {
         "order_number": order.order_number,
         "customer_code": order.customer.code,
@@ -257,7 +258,7 @@ def _send_advance(order: SalesOrder) -> str | None:
 
 def _send_production_request(order: SalesOrder) -> str | None:
     """Kirim pesanan ke SCM. Mengembalikan pesan error atau None."""
-    required = order.required_date or (date.today() + timedelta(days=config.DEFAULT_LEAD_TIME_DAYS))
+    required = order.required_date or (local_date() + timedelta(days=config.DEFAULT_LEAD_TIME_DAYS))
     payload = {
         "sales_order_id": order.id,
         "order_number": order.order_number,
@@ -313,7 +314,7 @@ def _send_invoice(order: SalesOrder) -> str | None:
             return f"Pembuatan invoice ke Keuangan gagal: cek kredit ulang: {exc.upstream_code or exc.reason}"
         if not credit.get("approved"):
             return f"Invoice ditahan: CREDIT_LIMIT_EXCEEDED ({credit.get('reason') or 'limit kredit tidak cukup'})"
-        order.invoice_date = date.today()  # sama di setiap percobaan
+        order.invoice_date = local_date()  # sama di setiap percobaan
 
     payload = {
         "order_number": order.order_number,
@@ -438,7 +439,7 @@ def _apply_external_status(order: SalesOrder, target: SalesOrderStatus,
         if error:
             errors.append(error)
     if target == S.COMPLETED:
-        order.completed_at = datetime.now()
+        order.completed_at = utcnow()
     _update_sync_flag(order, errors)
 
 
@@ -467,10 +468,10 @@ def list_sales_orders(
     if sync_status is not None:
         query = query.filter(SalesOrder.sync_status == sync_status)
     if date_from is not None:
-        query = query.filter(SalesOrder.created_at >= datetime.combine(date_from, datetime.min.time()))
+        query = query.filter(SalesOrder.created_at >= utc_day_bounds(date_from)[0])
     if date_to is not None:
         query = query.filter(
-            SalesOrder.created_at < datetime.combine(date_to + timedelta(days=1), datetime.min.time())
+            SalesOrder.created_at < utc_day_bounds(date_to)[1]
         )
     orders = query.order_by(SalesOrder.id.desc()).all()
     names = hrm_client.get_sales_name_map()
@@ -571,7 +572,7 @@ def confirm_sales_order(order_id: int, db: Session = Depends(get_db)):
     if order.dp_pending:
         note += ". DP wajib dicatat sebelum dikirim ke produksi"
     _record_status(order, S.CONFIRMED, SourceModule.CRM, note)
-    order.confirmed_at = datetime.now()
+    order.confirmed_at = utcnow()
 
     # 3. Pesanan ke SCM (ditunda jika DP wajib belum ada)
     error = _send_production_request(order) if _needs_production_request(order) else None
@@ -615,7 +616,7 @@ def cancel_sales_order(order_id: int, db: Session = Depends(get_db)):
     if order.advance_reference:
         try:
             finance_client.refund_customer_advance(
-                {"order_number": order.order_number, "refunded_on": datetime.now().date().isoformat()},
+                {"order_number": order.order_number, "refunded_on": local_date().isoformat()},
                 request_id=f"customer-advance-refund:{order.order_number}",
             )
         except ExternalServiceError as exc:
@@ -698,7 +699,7 @@ def record_advance(order_id: int, payload: AdvanceCreate, db: Session = Depends(
         )
 
     order.advance_amount = amount
-    order.advance_received_at = datetime.now()
+    order.advance_received_at = utcnow()
     errors = []
     error = _send_advance(order)
     if error:
@@ -883,13 +884,13 @@ def invoice_payment_callback(
             order.invoice_id = payload.invoice_id
         if payload.status == "PAID":
             order.outstanding_amount = 0
-            order.paid_at = order.paid_at or payload.paid_at or datetime.now()
+            order.paid_at = order.paid_at or payload.paid_at or utcnow()
             if order.status == S.SHIPPED:
                 _record_status(
                     order, S.COMPLETED, SourceModule.FINANCE,
                     payload.note or "Invoice lunas (callback pembayaran Keuangan)",
                 )
-                order.completed_at = datetime.now()
+                order.completed_at = utcnow()
 
     db.commit()
     db.refresh(order)

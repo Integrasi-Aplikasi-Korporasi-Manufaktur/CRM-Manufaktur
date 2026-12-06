@@ -8,8 +8,12 @@ agar crm.db lama tetap bisa dipakai tanpa harus dihapus.
 Catatan: perubahan tipe kolom sales_id / product_id (angka -> teks) tidak perlu
 migrasi, karena SQLite menyimpan nilai apa adanya dan CRM membacanya sebagai teks.
 """
+from datetime import datetime, timezone
+
 from sqlalchemy import inspect, text
 from sqlalchemy.engine import Engine
+
+from app.clock import WIB
 
 # {tabel: {kolom: definisi SQL}}
 NEW_COLUMNS = {
@@ -44,6 +48,65 @@ NEW_COLUMNS = {
         "credit_issued_on": "DATE",
     },
 }
+
+
+# Kolom datetime yang ditulis versi lama memakai jam lokal server (WIB).
+_STAMP_COLUMNS = {
+    "customers": ("created_at", "updated_at"),
+    "leads": ("closed_at", "created_at", "updated_at"),
+    "quotations": ("created_at", "updated_at"),
+    "manpower_requests": ("created_at", "updated_at"),
+    "sales_orders": ("created_at", "updated_at", "paid_at", "advance_received_at",
+                     "confirmed_at", "completed_at"),
+    "sales_order_status_history": ("changed_at",),
+    "complaints": ("created_at", "updated_at", "resolved_at"),
+    "credit_checks": ("checked_at",),
+}
+
+
+def to_utc_text(value: str, local_tz: timezone) -> str | None:
+    """Ubah stempel tanpa zona menjadi UTC berzona. Stempel berzona dikembalikan apa adanya.
+
+    Dipisah dari SQL agar bisa diuji: SQLite tidak punya fungsi konversi zona.
+    """
+    try:
+        moment = datetime.fromisoformat(value)
+    except (TypeError, ValueError):
+        return None
+    if moment.tzinfo is not None or value.endswith("+00:00") or value.endswith("Z"):
+        return value
+    # Lebar tetap (microsecond selalu ada) supaya urutan teks = urutan waktu.
+    return moment.replace(tzinfo=local_tz).astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S.%f+00:00")
+
+
+def utc_normalize(engine: Engine, local_tz: timezone = WIB) -> list[str]:
+    """Sekali jalan: stempel lama (jam lokal server) diubah menjadi UTC berzona.
+
+    Idempoten karena stempel yang sudah berzona dilewati. Tabel kosong tidak disentuh.
+    """
+    converted = []
+    inspector = inspect(engine)
+    existing = set(inspector.get_table_names())
+    with engine.begin() as conn:
+        for table, columns in _STAMP_COLUMNS.items():
+            if table not in existing:
+                continue
+            present = {c["name"] for c in inspector.get_columns(table)}
+            for column in columns:
+                if column not in present:
+                    continue
+                rows = conn.execute(
+                    text(f"SELECT rowid, {column} FROM {table} WHERE {column} IS NOT NULL")
+                ).fetchall()
+                for rowid, value in rows:
+                    fixed = to_utc_text(value, local_tz)
+                    if fixed and fixed != value:
+                        conn.execute(
+                            text(f"UPDATE {table} SET {column} = :v WHERE rowid = :r"),
+                            {"v": fixed, "r": rowid},
+                        )
+                        converted.append(f"{table}.{column}")
+    return converted
 
 
 def ensure_columns(engine: Engine) -> list[str]:

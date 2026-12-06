@@ -8,11 +8,11 @@ Catatan: sales_id "EMP-005" .. "EMP-005" mengikuti kode karyawan di daftar sales
 tiruan (mock HRM). Saat integrasi, sesuaikan dengan kode asli dari HRM.
 """
 import sys
-from datetime import datetime
 
 from app import models  # noqa: F401
+from app.clock import utcnow
 from app.database import Base, SessionLocal, engine
-from app.migrate import ensure_columns
+from app.migrate import ensure_columns, utc_normalize
 from app.enums import CustomerType, LeadStage
 from app.models import Contact, Customer, Lead
 
@@ -25,6 +25,7 @@ def reset_database():
 def seed():
     Base.metadata.create_all(bind=engine)
     ensure_columns(engine)
+    utc_normalize(engine)
     db = SessionLocal()
     try:
         if db.query(Customer).count() > 0:
@@ -100,7 +101,7 @@ def seed():
         db.flush()  # agar customers[...].id terisi
 
         # --- Lead di berbagai tahap (untuk dashboard konversi) ---
-        now = datetime.now()
+        now = utcnow()
         leads = [
             Lead(company_name="PT Baru Teknik", contact_name="Fajar",
                  phone="0812-7000-0001", source="Pameran",
