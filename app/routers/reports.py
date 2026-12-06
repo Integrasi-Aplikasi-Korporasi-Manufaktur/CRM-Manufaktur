@@ -20,8 +20,9 @@ Definisi angka (cantumkan di laporan):
 """
 import calendar
 from collections import defaultdict
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
+from app.clock import local_date, utc_day_bounds
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
@@ -52,12 +53,15 @@ router = APIRouter(tags=["Dashboard & Laporan"])
 def _date_range(date_from: date | None, date_to: date | None):
     if date_from and date_to and date_from > date_to:
         raise HTTPException(status_code=400, detail="date_from tidak boleh setelah date_to")
-    start = datetime.combine(date_from, datetime.min.time()) if date_from else None
-    end = datetime.combine(date_to + timedelta(days=1), datetime.min.time()) if date_to else None
+    # Batas hari mengikuti WIB (hari yang dilihat pengguna), disimpan sebagai UTC.
+    start = utc_day_bounds(date_from)[0] if date_from else None
+    end = utc_day_bounds(date_to)[1] if date_to else None
 
     def in_range(value: datetime | None) -> bool:
         if value is None:
             return False
+        if value.tzinfo is None:  # data lama sebelum normalisasi UTC
+            value = value.replace(tzinfo=timezone.utc)
         return (start is None or value >= start) and (end is None or value < end)
 
     return in_range
@@ -247,7 +251,7 @@ def _mock_aging(db: Session, as_of: date) -> dict:
 def finance_aging(as_of: date | None = None, customer_id: int | None = None,
                   db: Session = Depends(get_db)):
     """Umur piutang per pelanggan, dibaca dari Keuangan (GET /v1/reports/aging)."""
-    day = as_of or date.today()
+    day = as_of or local_date()
     if config.USE_MOCK_SERVICES:
         check_mock_failure("FINANCE")
         data = _mock_aging(db, day)

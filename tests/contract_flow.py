@@ -840,6 +840,21 @@ def main():
               r.status_code == 200 and r.json()["status"] == "CANCELLED"
               and len([x for x in FIN.calls if x["path"] == "/v1/customer-advance-refunds"]) == 1, r)
 
+    # Kontrak §4: waktu ISO-8601 UTC. Stempel CRM harus berzona, bukan jam lokal tanpa offset.
+    body = c.get("/v1/customers").json()
+    check("Daftar customer 200", c.get("/v1/customers").status_code == 200, body)
+    detail = c.get(f"/v1/sales-orders/{oid}").json() if "oid" in locals() else None
+    stamp = (detail or {}).get("created_at")
+    check("Stempel created_at UTC berzona (berakhir Z/+00:00)",
+          isinstance(stamp, str) and (stamp.endswith("Z") or stamp.endswith("+00:00")), stamp)
+    from datetime import timezone as _tz
+    from app.migrate import to_utc_text
+    from app.clock import WIB
+    check("Migrasi stempel lokal -> UTC", to_utc_text("2026-12-06 15:46:18.000000", WIB)
+          == "2026-12-06 08:46:18.000000+00:00", to_utc_text("2026-12-06 15:46:18.000000", WIB))
+    check("Migrasi idempoten untuk stempel yang sudah berzona",
+          to_utc_text("2026-12-06 08:46:18.000000+00:00", WIB) == "2026-12-06 08:46:18.000000+00:00")
+
     engine.dispose()
     if TEST_DB.exists():
         TEST_DB.unlink()

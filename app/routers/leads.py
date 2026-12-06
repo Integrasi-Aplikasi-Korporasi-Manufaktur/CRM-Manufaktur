@@ -16,6 +16,7 @@ Alur tahap (Subbab 2.2 proposal):
 """
 from datetime import datetime
 
+from app.clock import utcnow
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
@@ -169,7 +170,7 @@ def update_lead_stage(lead_id: int, payload: LeadStageUpdate, db: Session = Depe
 
     lead.stage = target
     if target in CLOSED_STAGES:
-        lead.closed_at = datetime.now()
+        lead.closed_at = utcnow()
     if payload.notes:
         lead.notes = f"{lead.notes}\n{payload.notes}" if lead.notes else payload.notes
 

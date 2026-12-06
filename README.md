@@ -211,6 +211,22 @@ crm-backend/
 sales_order_status_history, complaints, manpower_requests, serta referensi dokumen Keuangan
 credit_checks, customer_advances, credit_notes.
 
+## Waktu dan zona waktu
+Semua stempel waktu disimpan dan dikirim dalam **UTC berzona** (`2026-12-06T08:46:18Z`),
+sesuai kontrak §4. `app/clock.py` adalah satu-satunya sumber waktu:
+
+- `utcnow()` untuk kolom `created_at`, `updated_at`, `confirmed_at`, `completed_at`, `paid_at`,
+  `advance_received_at`, `changed_at`, `checked_at`, `resolved_at`, `closed_at`.
+- `local_date()` untuk nomor dokumen (`SO-YYYYMM-…`, `QUO-…`, `MR-CRM-…`, `CMP-…`),
+  tanggal jatuh tempo, dan tanggal kirim, karena operator membaca hari WIB.
+- `utc_day_bounds(day)` untuk filter `date_from`/`date_to`: batas hari mengikuti WIB,
+  disimpan sebagai UTC, sehingga pesanan pukul 23:30 WIB tidak jatuh ke hari berikutnya.
+
+Tipe kolom `UTCDateTime` menulis teks ISO berakhiran `+00:00` karena driver SQLite membuang
+offset dari tipe DATETIME. Saat aplikasi menyala, `utc_normalize()` mengubah stempel lama
+(jam lokal server, tanpa zona) menjadi UTC sekali jalan; pemanggilan berikutnya tidak mengubah
+apa pun. `crm.db` lama tetap bisa dipakai tanpa menghapus data.
+
 ## Yang masih perlu disepakati dengan kelompok lain
 - Keuangan: endpoint diskon belum dibuat; callback belum mengirim token; DP belum terlihat dipotong dari invoice di kode mereka;
   fee sales dihitung CRM.

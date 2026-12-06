@@ -30,6 +30,7 @@ Pembagian wewenang:
 """
 from datetime import date, datetime
 
+from app.clock import local_date, local_now, utcnow
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session, object_session
 
@@ -93,7 +94,7 @@ def _record_scm_decision(complaint: Complaint, decision: ComplaintDecision) -> N
 
 def _generate_complaint_number(db: Session) -> str:
     """Format: CMP-202611-0001 (nomor urut per bulan)."""
-    prefix = f"CMP-{datetime.now():%Y%m}-"
+    prefix = f"CMP-{local_date():%Y%m}-"
     seq = db.query(Complaint).filter(Complaint.complaint_number.like(f"{prefix}%")).count() + 1
     number = f"{prefix}{seq:04d}"
     while db.query(Complaint).filter(Complaint.complaint_number == number).first():
@@ -127,9 +128,9 @@ def _apply_status(complaint: Complaint, target: ComplaintStatus, note: str | Non
         )
     complaint.status = target
     if target == ComplaintStatus.RESOLVED:
-        complaint.resolved_at = datetime.now()
+        complaint.resolved_at = utcnow()
     if note:
-        stamp = f"[{datetime.now():%Y-%m-%d %H:%M}] {note}"
+        stamp = f"[{local_now():%Y-%m-%d %H:%M}] {note}"
         complaint.resolution_note = (
             f"{complaint.resolution_note}\n{stamp}" if complaint.resolution_note else stamp
         )
@@ -260,7 +261,7 @@ def update_complaint(complaint_id: int, payload: ComplaintUpdate, db: Session = 
     if changes.get("status") is not None:
         _apply_status(complaint, changes["status"], note)
     elif note:
-        stamp = f"[{datetime.now():%Y-%m-%d %H:%M}] {note}"
+        stamp = f"[{local_now():%Y-%m-%d %H:%M}] {note}"
         complaint.resolution_note = (
             f"{complaint.resolution_note}\n{stamp}" if complaint.resolution_note else stamp
         )
@@ -367,7 +368,7 @@ def _send_credit_note(complaint: Complaint) -> str | None:
     """Terbitkan credit note di Keuangan. Kunci credit-note:{complaint_id} dan isi request
     sama di setiap percobaan. Mengembalikan pesan error atau None."""
     order = complaint.sales_order
-    complaint.credit_issued_on = complaint.credit_issued_on or date.today()
+    complaint.credit_issued_on = complaint.credit_issued_on or local_date()
     payload = {
         "complaint_number": complaint.complaint_number,
         "invoice_number": order.invoice_number,
@@ -461,7 +462,7 @@ def set_decision(complaint_id: int, payload: ComplaintDecisionUpdate, db: Sessio
         complaint.credit_issued_on = None
 
     if payload.note:
-        stamp = f"[{datetime.now():%Y-%m-%d %H:%M}] {payload.note}"
+        stamp = f"[{local_now():%Y-%m-%d %H:%M}] {payload.note}"
         complaint.resolution_note = (
             f"{complaint.resolution_note}\n{stamp}" if complaint.resolution_note else stamp
         )

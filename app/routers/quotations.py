@@ -22,6 +22,7 @@ Aturan:
 """
 from datetime import date, datetime
 
+from app.clock import local_date, utcnow
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
@@ -68,7 +69,7 @@ def get_quotation_or_404(db: Session, quotation_id: int) -> Quotation:
 
 def _generate_quotation_number(db: Session) -> str:
     """Format: QUO-202611-0001 (nomor urut per bulan)."""
-    prefix = f"QUO-{datetime.now():%Y%m}-"
+    prefix = f"QUO-{local_date():%Y%m}-"
     seq = db.query(Quotation).filter(Quotation.quotation_number.like(f"{prefix}%")).count() + 1
     number = f"{prefix}{seq:04d}"
     while db.query(Quotation).filter(Quotation.quotation_number == number).first():
@@ -224,7 +225,7 @@ def create_quotation(payload: QuotationCreate, db: Session = Depends(get_db)):
     ensure_sales_exists(payload.sales_id)
     if payload.lead_id is not None:
         _validate_lead(db, payload.lead_id, payload.customer_id)
-    if payload.valid_until is not None and payload.valid_until < date.today():
+    if payload.valid_until is not None and payload.valid_until < local_date():
         raise HTTPException(status_code=400, detail="Tanggal berlaku tidak boleh di masa lalu")
 
     quotation = Quotation(
@@ -268,7 +269,7 @@ def update_quotation(quotation_id: int, payload: QuotationUpdate, db: Session = 
         ensure_sales_exists(changes["sales_id"])
         quotation.sales_id = changes["sales_id"]
     if "valid_until" in changes:
-        if changes["valid_until"] is not None and changes["valid_until"] < date.today():
+        if changes["valid_until"] is not None and changes["valid_until"] < local_date():
             raise HTTPException(status_code=400, detail="Tanggal berlaku tidak boleh di masa lalu")
         quotation.valid_until = changes["valid_until"]
     if "notes" in changes:
@@ -316,7 +317,7 @@ def update_quotation_status(
 
     if target in {QuotationStatus.SENT, QuotationStatus.APPROVED}:
         _ensure_customer_can_order(quotation.customer)
-    if target == QuotationStatus.APPROVED and quotation.valid_until and quotation.valid_until < date.today():
+    if target == QuotationStatus.APPROVED and quotation.valid_until and quotation.valid_until < local_date():
         raise HTTPException(
             status_code=400,
             detail=f"Quotation sudah kedaluwarsa sejak {quotation.valid_until}. Buat quotation baru",

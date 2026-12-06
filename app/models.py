@@ -10,23 +10,51 @@ Catatan:
   production_request_id, invoice_id) BUKAN foreign key, karena datanya ada
   di database modul lain. CRM hanya menyimpan ID-nya.
 """
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 
 from sqlalchemy import (
     Boolean,
     Date,
-    DateTime,
+    DateTime as _DateTime,
     Enum as SAEnum,
     ForeignKey,
     Integer,
     String,
     Text,
-    func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.types import TypeDecorator
 
 from app import config
+from app.clock import utcnow
 from app.database import Base
+
+class UTCDateTime(TypeDecorator):
+    """Simpan waktu sebagai UTC berzona, baca kembali sebagai datetime aware.
+
+    SQLite tidak punya tipe zona waktu: driver-nya membuang offset sehingga nilai
+    kembali naive. Tipe ini menulis teks ISO berakhiran "+00:00" (lebar tetap,
+    jadi urutan dan perbandingan rentang tetap benar) lalu memulihkan zona saat dibaca.
+    """
+
+    # Teks, bukan DATETIME: driver SQLite membuang offset zona dari datetime.
+    impl = String(32)
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S.%f+00:00")
+
+    def process_result_value(self, value, dialect):
+        if value is None or isinstance(value, datetime):
+            return value if value is None or value.tzinfo else value.replace(tzinfo=timezone.utc)
+        return datetime.fromisoformat(value)
+
+
+DateTime = UTCDateTime()
 from app.enums import (
     ComplaintCategory,
     ComplaintPriority,
@@ -46,14 +74,10 @@ def _enum(enum_cls):
 
 
 class TimestampMixin:
-    # Waktu diisi oleh Python (jam lokal server), bukan SQLite (yang memakai UTC),
-    # agar konsisten dengan confirmed_at/completed_at dan filter tanggal.
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.now, server_default=func.now()
-    )
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.now, server_default=func.now(), onupdate=datetime.now
-    )
+    # Diisi Python dalam UTC berzona, bukan SQLite (func.now() tanpa zona), agar
+    # kolom lain seperti confirmed_at/completed_at punya bentuk yang sama.
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
 
 # ---------------------------------------------------------------------------
@@ -279,9 +303,7 @@ class SalesOrderStatusHistory(Base):
     to_status: Mapped[SalesOrderStatus] = mapped_column(_enum(SalesOrderStatus))
     changed_by: Mapped[SourceModule] = mapped_column(_enum(SourceModule))
     note: Mapped[str | None] = mapped_column(Text)
-    changed_at: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.now, server_default=func.now()
-    )
+    changed_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     sales_order: Mapped["SalesOrder"] = relationship(back_populates="status_history")
 
@@ -376,7 +398,7 @@ class CreditCheck(Base):
     order_amount: Mapped[int] = mapped_column(Integer)
     remaining_limit: Mapped[int | None] = mapped_column(Integer)
     reason: Mapped[str | None] = mapped_column(Text)
-    checked_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+    checked_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class CustomerAdvance(Base):

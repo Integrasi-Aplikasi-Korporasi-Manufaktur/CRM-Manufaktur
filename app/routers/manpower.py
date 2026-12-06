@@ -23,6 +23,7 @@ Idempotency-Key yang sama dipakai di setiap percobaan agar tidak membuat permint
 """
 from datetime import datetime
 
+from app.clock import local_date
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
 
@@ -46,7 +47,7 @@ def _get_or_404(db: Session, request_id: int) -> ManpowerRequest:
 
 def _generate_code(db: Session) -> str:
     """Format: MR-CRM-202611-0001 (nomor urut per bulan)."""
-    prefix = f"MR-CRM-{datetime.now():%Y%m}-"
+    prefix = f"MR-CRM-{local_date():%Y%m}-"
     seq = db.query(ManpowerRequest).filter(ManpowerRequest.request_code.like(f"{prefix}%")).count() + 1
     code = f"{prefix}{seq:04d}"
     while db.query(ManpowerRequest).filter(ManpowerRequest.request_code == code).first():
@@ -113,7 +114,7 @@ def create_manpower_request(payload: ManpowerCreate, db: Session = Depends(get_d
         estimated_salary=payload.estimated_salary,
         reason=payload.reason,
         requested_by=payload.requested_by,
-        period=payload.period or f"{datetime.now():%Y-%m}",
+        period=payload.period or f"{local_date():%Y-%m}",
         sent_to_hrm=False,
     )
     db.add(item)
