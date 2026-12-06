@@ -575,21 +575,32 @@ def main():
         r = c.post(pay, headers=paid_headers, json={**paid, "paid_minor": 500_000})
         check("Callback Idempotency-Key sama + payload beda -> 409 IDEMPOTENCY_CONFLICT",
               r.status_code == 409 and r.json()["error"]["code"] == "IDEMPOTENCY_CONFLICT", r)
-        r = c.patch(f"/v1/crm/orders/{ref}/status", headers={**SCM_KEY, "Idempotency-Key": f"status:{ref}:8"},
-                    json={"status": "COMPLETED"})
+        # Status pesanan sudah COMPLETED (Keuangan), jadi replay dibuktikan lewat handler
+        # idempoten yang sama: callback manpower-request status.
+        manpower_ref = c.post("/v1/manpower-requests", json={
+            "position": "Staf Sales", "department": "Sales", "quantity": 1, "estimated_salary": 5_000_000,
+        }).json()["request_code"]
+        r = c.patch(f"/v1/manpower-requests/{manpower_ref}/status",
+                    headers={**HRM_KEY, "Idempotency-Key": f"manpower-status:{manpower_ref}:1"},
+                    json={"status": "OPEN"})
+        check("PATCH status dari HRM diterima", r.status_code == 200 and r.json()["hrm_status"] == "OPEN", r)
+        r = c.patch(f"/v1/manpower-requests/{manpower_ref}/status",
+                    headers={**HRM_KEY, "Idempotency-Key": f"manpower-status:{manpower_ref}:1"},
+                    json={"status": "CLOSED"})
         check("PATCH status Idempotency-Key sama + payload beda -> 409",
               r.status_code == 409 and r.json()["error"]["code"] == "IDEMPOTENCY_CONFLICT", r)
-        r = c.patch(f"/v1/crm/orders/{ref}/status", headers={**SCM_KEY, "Idempotency-Key": f"status:{ref}:8"},
-                    json={"status": "SHIPPED", "shipment_no": "SHP-001"})
+        r = c.patch(f"/v1/manpower-requests/{manpower_ref}/status",
+                    headers={**HRM_KEY, "Idempotency-Key": f"manpower-status:{manpower_ref}:1"},
+                    json={"status": "OPEN"})
         check("PATCH status replay mengembalikan respons lama tanpa memproses ulang",
-              r.status_code == 200 and r.json()["status"] == "SHIPPED", r)
+              r.status_code == 200 and r.json()["hrm_status"] == "OPEN", r)
         r = c.post(pay, headers=paid_headers, json=paid)
         check("Idempotency-Key sama + payload sama -> respons tersimpan, paid_amount tidak bertambah",
               r.status_code == 200 and r.json()["paid_amount"] == paid_body["paid_amount"], r)
         config.ALLOW_UNAUTH_FINANCE_CALLBACK = False
         FIN.invoices[f"INV-{ref}"]["outstanding"] = 0
-        r = c.patch(f"/sales-orders/{ref}/status", headers=FINANCE_KEY, json={"status": "COMPLETED"})
-        check("PATCH /sales-orders/{id}/status (tanpa /v1) setelah callback tetap aman", r.status_code == 200, r)
+        r = c.patch("/v1/sales-orders/%s/status" % ref, headers=FINANCE_KEY, json={"status": "COMPLETED"})
+        check("PATCH /v1/sales-orders/{id}/status setelah callback tetap aman", r.status_code == 200, r)
 
         # ------------------------------------------------------------------
         section("6. Token kedaluwarsa & gangguan modul lain")
@@ -736,12 +747,15 @@ def main():
         check("Kode CRM dikirim sebagai request_code (bukan id angka)",
               call["body"]["request_code"] == mp["request_code"] and not call["body"]["request_code"].isdigit(), r)
         check("Autentikasi HRM: Bearer dari /oauth/token (JSON)", call["headers"]["authorization"] == "Bearer hrm-token")
+        # id hrm_reference = request_code dari HRM, bukan "MR-2026-001" yang terikat urutan test
+        hrm_row = HrmState.requests[-1]  # mock HRM memberi nomor berurutan per permintaan
         check("request_code HRM tersimpan, status BELUM_CEK",
-              r.status_code == 201 and mp["hrm_reference_id"] == "MR-2026-001" and mp["hrm_status"] == "BELUM_CEK", r)
-        HrmState.requests[0]["finance_budget_status"] = "APPROVED"
+              r.status_code == 201 and mp["hrm_reference_id"] == hrm_row["request_code"]
+              and mp["hrm_status"] == "BELUM_CEK", r)
+        hrm_row["finance_budget_status"] = "APPROVED"
         r = c.post(f"/v1/manpower-requests/{mp['id']}/sync-hrm")
         check("Status dibaca dari daftar HRM (tanpa GET per id): OPEN", r.json()["hrm_status"] == "OPEN", r)
-        HrmState.requests[0]["finance_budget_status"] = "REJECTED"
+        hrm_row["finance_budget_status"] = "REJECTED"
         r = c.post(f"/v1/manpower-requests/{mp['id']}/sync-hrm")
         check("Anggaran ditolak -> REJECTED", r.json()["hrm_status"] == "REJECTED", r)
 

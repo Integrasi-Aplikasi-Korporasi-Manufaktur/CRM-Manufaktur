@@ -420,8 +420,9 @@ def set_decision(complaint_id: int, payload: ComplaintDecisionUpdate, db: Sessio
                 raise HTTPException(status_code=409, detail="SCM menolak klaim ini, tidak ada potongan harga")
             if complaint.scm_decision == ComplaintDecision.PENGGANTIAN.value and not payload.note:
                 raise HTTPException(
-                    status_code=400,
-                    detail="SCM memutuskan PENGGANTIAN. Isi note alasan barang tidak diganti",
+                    status_code=422,
+                    detail={"code": "CREDIT_NOTE_NOTE_REQUIRED",
+                            "message": "SCM memutuskan PENGGANTIAN. Isi note alasan barang tidak diganti"},
                 )
         elif payload.decision.value != complaint.scm_decision:
             raise HTTPException(status_code=409, detail=f"Keputusan SCM adalah {complaint.scm_decision}")

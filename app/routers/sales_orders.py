@@ -890,6 +890,10 @@ compat_router.add_api_route(
     "/sales-orders/{order_ref}/status", update_status_by_partner,
     methods=["PATCH"], response_model=SalesOrderDetail,
 )
+compat_router.add_api_route(
+    "/api/v1/external/invoices/{invoice_no}/payment-callback", invoice_payment_callback,
+    methods=["POST"], response_model=SalesOrderDetail,
+)
 
 
 def get_sales_order_for_partner(

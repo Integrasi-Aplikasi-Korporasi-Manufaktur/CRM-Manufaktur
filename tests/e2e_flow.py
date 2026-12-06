@@ -374,7 +374,8 @@ def main():
         r = c.post(pay_url, json={"sales_order_id": "SO-LAIN", "status": "PAID"}, headers=FINANCE)
         check("sales_order_id tidak cocok -> 409", r.status_code == 409, r)
         r = c.post(pay_url, json={"sales_order_id": ref, "status": "PAID", "paid_minor": 3_995_000,
-                                    "outstanding_minor": 0}, headers=FINANCE)
+                                    "outstanding_minor": 0},
+                   headers={**FINANCE, "Idempotency-Key": f"invoice:{ref}:payment:1"})
         body = r.json()
         check("Lunas (PAID) -> pesanan COMPLETED, completed_at & paid_at terisi",
               r.status_code == 200 and body["status"] == "COMPLETED"
@@ -539,9 +540,13 @@ def main():
                     json={"status": "DIPROSES", "decision": "PENGGANTIAN"}, headers=SCM)
         check("Keputusan SCM tersimpan", r.json()["scm_decision"] == "PENGGANTIAN", r)
         r = c.patch(dec, json={"decision": "POTONGAN_HARGA"})
+        check("POTONGAN_HARGA keputusan SCM PENGGANTIAN tanpa note ditolak (422 CREDIT_NOTE_NOTE_REQUIRED)",
+              r.status_code == 422 and r.json()["error"]["code"] == "CREDIT_NOTE_NOTE_REQUIRED", r)
+        r = c.patch(dec, json={"decision": "POTONGAN_HARGA", "note": "Barang tidak diganti"})
         check("POTONGAN_HARGA tanpa credit_amount ditolak (422 CREDIT_NOTE_AMOUNT_INVALID)",
               r.status_code == 422 and r.json()["error"]["code"] == "CREDIT_NOTE_AMOUNT_INVALID", r)
-        r = c.patch(dec, json={"decision": "POTONGAN_HARGA", "credit_amount": 99_000_000})
+        r = c.patch(dec, json={"decision": "POTONGAN_HARGA", "credit_amount": 99_000_000,
+                               "note": "Barang tidak diganti"})
         check("Potongan melebihi total pesanan ditolak (422 CREDIT_NOTE_AMOUNT_INVALID)",
               r.status_code == 422 and r.json()["error"]["code"] == "CREDIT_NOTE_AMOUNT_INVALID", r)
         r = c.patch(dec, json={"decision": "TIDAK_ADA"})
@@ -560,7 +565,8 @@ def main():
         r = c.patch(dec, json={"decision": "DITOLAK"})
         check("Staf tidak boleh menimpa keputusan SCM (409)", r.status_code == 409, r)
         r = c.patch(dec, json={"decision": "POTONGAN_HARGA", "credit_amount": 100_000})
-        check("SCM PENGGANTIAN: potongan tanpa alasan ditolak (400)", r.status_code == 400, r)
+        check("SCM PENGGANTIAN: potongan tanpa alasan ditolak (422 CREDIT_NOTE_NOTE_REQUIRED)",
+              r.status_code == 422 and r.json()["error"]["code"] == "CREDIT_NOTE_NOTE_REQUIRED", r)
         r = c.patch(dec, json={"decision": "PENGGANTIAN", "note": "Kirim barang pengganti"})
         check("Keputusan PENGGANTIAN tersimpan tanpa credit note",
               r.status_code == 200 and r.json()["decision"] == "PENGGANTIAN" and r.json()["credit_note_id"] is None, r)
