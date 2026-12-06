@@ -566,9 +566,26 @@ def main():
         r = c.post(pay, headers=real_headers, json=first)
         check("Dengan izin di .env: callback sebagian diterima",
               r.status_code == 200 and r.json()["payment_status"] == "PARTIAL" and r.json()["paid_amount"] == 2_000_000, r)
-        r = c.post(pay, headers=real_headers, json={**first, "status": "PAID", "paid_minor": 2_995_000, "outstanding_minor": 0})
+        paid = {**first, "status": "PAID", "paid_minor": 2_995_000, "outstanding_minor": 0}
+        paid_headers = {"Idempotency-Key": f"invoice:{ref}:payment:1", "X-Request-ID": "fin-2"}
+        r = c.post(pay, headers=paid_headers, json=paid)
         check("Callback PAID -> pesanan COMPLETED, total dibayar 4.995.000",
               r.status_code == 200 and r.json()["status"] == "COMPLETED" and r.json()["paid_amount"] == 4_995_000, r)
+        paid_body = r.json()
+        r = c.post(pay, headers=paid_headers, json={**paid, "paid_minor": 500_000})
+        check("Callback Idempotency-Key sama + payload beda -> 409 IDEMPOTENCY_CONFLICT",
+              r.status_code == 409 and r.json()["error"]["code"] == "IDEMPOTENCY_CONFLICT", r)
+        r = c.patch(f"/v1/crm/orders/{ref}/status", headers={**SCM_KEY, "Idempotency-Key": f"status:{ref}:8"},
+                    json={"status": "COMPLETED"})
+        check("PATCH status Idempotency-Key sama + payload beda -> 409",
+              r.status_code == 409 and r.json()["error"]["code"] == "IDEMPOTENCY_CONFLICT", r)
+        r = c.patch(f"/v1/crm/orders/{ref}/status", headers={**SCM_KEY, "Idempotency-Key": f"status:{ref}:8"},
+                    json={"status": "SHIPPED", "shipment_no": "SHP-001"})
+        check("PATCH status replay mengembalikan respons lama tanpa memproses ulang",
+              r.status_code == 200 and r.json()["status"] == "SHIPPED", r)
+        r = c.post(pay, headers=paid_headers, json=paid)
+        check("Idempotency-Key sama + payload sama -> respons tersimpan, paid_amount tidak bertambah",
+              r.status_code == 200 and r.json()["paid_amount"] == paid_body["paid_amount"], r)
         config.ALLOW_UNAUTH_FINANCE_CALLBACK = False
         FIN.invoices[f"INV-{ref}"]["outstanding"] = 0
         r = c.patch(f"/sales-orders/{ref}/status", headers=FINANCE_KEY, json={"status": "COMPLETED"})
@@ -716,6 +733,8 @@ def main():
               call["body"]["requester_system"] == "CRM" and call["body"]["department_code"] == "SLS"
               and call["body"]["position_title"] == "Staf Sales" and call["body"]["headcount"] == 2
               and len(call["body"]["period"]) == 7 and len(call["body"]["reason"]) >= 3)
+        check("Kode CRM dikirim sebagai request_code (bukan id angka)",
+              call["body"]["request_code"] == mp["request_code"] and not call["body"]["request_code"].isdigit(), r)
         check("Autentikasi HRM: Bearer dari /oauth/token (JSON)", call["headers"]["authorization"] == "Bearer hrm-token")
         check("request_code HRM tersimpan, status BELUM_CEK",
               r.status_code == 201 and mp["hrm_reference_id"] == "MR-2026-001" and mp["hrm_status"] == "BELUM_CEK", r)

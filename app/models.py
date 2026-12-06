@@ -348,6 +348,17 @@ class ManpowerRequest(TimestampMixin, Base):
     finance_reference: Mapped[str | None] = mapped_column(String(50))  # nomor referensi anggaran (Keuangan via HRM)
 
 
+class PartnerIdempotency(Base):
+    """Bukan tabel bisnis proposal (Subbab 2.5): menyimpan respons Idempotency-Key
+    callback mitra agar request ulang (timeout) tidak diproses dua kali."""
+    __tablename__ = "partner_idempotency"
+
+    key: Mapped[str] = mapped_column(Text, primary_key=True)
+    payload_hash: Mapped[str] = mapped_column(Text)
+    status_code: Mapped[int] = mapped_column(Integer)
+    response_json: Mapped[str] = mapped_column(Text)
+
+
 # ---------------------------------------------------------------------------
 # 11-13. Tabel referensi dokumen Keuangan (kontrak bersama, butir C11).
 # CRM hanya menyimpan referensi; invoice dan pembayaran tetap milik Keuangan.

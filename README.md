@@ -63,17 +63,20 @@ terpisah sehingga `crm.db` tidak tersentuh.
 | Pemanggil | Endpoint | Kunci | Keterangan |
 |---|---|---|---|
 | HRM | `POST /oauth/token` | client id + secret | Menukar kredensial jadi token (1 jam) |
-| HRM | `PATCH /v1/manpower-requests/{kode}/status` | belum dipakai | Masa depan: status anggaran/lowongan |
+| HRM | `PATCH /v1/manpower-requests/{kode}/status` | wajib (HRM) | Status anggaran/lowongan; sudah diterapkan, tidak berubah di kontrak ini |
 | HRM | `GET /v1/sales/komisi?periode=YYYY-MM` | wajib (HRM) | `items[kode_karyawan, nama, total_komisi, jumlah_deal]` |
 | HRM | `GET /health` | - | Cek server |
 | Keuangan | `POST /api/v1/external/invoices/{invoice_no}/payment-callback` | wajib* | `UNPAID`/`PARTIAL`/`PAID`/`FAILED`; `PAID` menyelesaikan pesanan |
 | Keuangan | `PATCH /sales-orders/{ref}/status` | wajib (Keuangan) | `COMPLETED` |
-| Keuangan | `GET /customers/{ref}`, `GET /sales-orders/{ref}` | - | `credit_limit_minor`, termin, `currency: IDR` |
+| Keuangan | `GET /customers/{ref}`, `GET /sales-orders/{ref}` | wajib (Keuangan) | `credit_limit_minor`, termin, `currency: IDR` |
 | SCM | `PATCH /sales-orders/{ref}/status` | wajib (SCM) | `IN_PRODUCTION`, `READY_TO_SHIP`, `SHIPPED`; juga `/v1/crm/orders/{ref}/status` |
 | SCM | `PATCH /v1/crm/complaints/{nomor}/status` | wajib (SCM) | `DIPROSES`, `PENGGANTIAN_DIKIRIM`, `SELESAI` + `decision`: `DITOLAK`/`PENGGANTIAN`/`POTONGAN_HARGA` |
 
 \* Lihat `ALLOW_UNAUTH_FINANCE_CALLBACK` di bagian "Menyambung ke modul asli".
-Alamat tanpa `/v1` di atas juga tersedia dengan `/v1` (kecuali `/oauth/token`, `/health`, dan `/api/v1/external/...`). Callback komplain SCM hanya di `/v1/crm/complaints/{nomor}/status`.
+Hanya 4 alamat yang dilayani tanpa `/v1`: `PATCH /sales-orders/{ref}/status`, `GET /sales-orders/{ref}`,
+`GET /customers/{ref}`, dan `POST /api/v1/external/invoices/{invoice_no}/payment-callback`. Endpoint lain hanya di `/v1`
+(kecuali `/oauth/token`, `/health`, dan `/api/v1/external/...`). Callback pembayaran invoice TIDAK ada di `/v1/invoices/...`.
+Callback komplain SCM hanya di `/v1/crm/complaints/{nomor}/status`.
 `GET /v1/sales-commissions?period=` dan `GET /v1/sales-orders` tetap ada.
 
 ### Dipanggil CRM ke modul lain
@@ -89,7 +92,7 @@ Alamat tanpa `/v1` di atas juga tersedia dengan `/v1` (kecuali `/oauth/token`, `
 | Keuangan | `GET /v1/reports/aging` | halaman pelanggan (`GET /v1/finance/aging`) | - |
 | HRM | `POST /oauth/token` | sebelum memanggil API HRM | - |
 | HRM | `GET /api/v1/external/employees?role=sales` | pilih sales | - |
-| HRM | `POST` & `GET /api/v1/external/manpower-requests` | minta tenaga kerja, baca status dari daftar | `manpower-request:{kode}` |
+| HRM | `POST` & `GET /api/v1/external/manpower-requests` | minta tenaga kerja, baca status dari daftar; pass-through tanpa perubahan | `manpower-request:{kode}` |
 | SCM | `GET /products`, `GET /products/{kode}` | isi quotation | - |
 | SCM | `POST /production-requests` | pesanan CONFIRMED (setelah DP bila wajib) | `production-request:{so}` |
 | SCM | `GET /production-requests/{id}` | baca status produksi | - |
@@ -105,6 +108,8 @@ Alamat tanpa `/v1` di atas juga tersedia dengan `/v1` (kecuali `/oauth/token`, `
 - **Komplain kualitas** wajib `lot_no`. Keputusan datang dari SCM; CRM hanya menerbitkan credit note
   (`POTONGAN_HARGA`, atau `PENGGANTIAN` yang tidak jadi diganti dengan alasan di `note`). Nilai diisi sebelum PPN.
 - **Error**: `{"error": {"code", "message", "request_id"}}` (plus `detail` untuk frontend). Payload salah: `400`.
+  Aturan bisnis yang dilanggar: `422` dengan kode, mis. `DP_AMOUNT_INVALID`, `CREDIT_NOTE_AMOUNT_INVALID`,
+  `MANPOWER_ALREADY_SENT`, `MANPOWER_NOT_SENT`.
 
 ## Callback yang diterima CRM
 Setiap perubahan di modul lain dikirim ke CRM saat itu juga (tanpa scheduler). Tombol "Baca status" tetap
@@ -133,7 +138,7 @@ Isi `.env` (`USE_MOCK_SERVICES=false`). Dengan ngrok cukup isi `FINANCE_NGROK_UR
 Jalankan `ngrok http 8000` untuk CRM dan berikan link-nya ke kelompok lain. Link ngrok membuka juga endpoint UI
 yang tidak memakai login, jadi bagikan seperlunya dan matikan setelah selesai.
 - Keuangan: `FINANCE_NGROK_URL` (atau `FINANCE_BASE_URL=http://<host>:8000/v1`), `FINANCE_AUTH_MODE=oauth`, `FINANCE_CLIENT_ID=crm-kel7`, secret demo dari README Keuangan.
-  Di sisi Keuangan, `CRM_BASE_URL` diisi alamat CRM (bawaan mereka port 9000: `uvicorn app.main:app --port 9000 --host 0.0.0.0`).
+  Di sisi Keuangan, `CRM_BASE_URL` diisi alamat CRM (bawaan mereka port 8001: `uvicorn app.main:app --port 8001 --host 0.0.0.0`).
 - HRM: `HRM_NGROK_URL` (atau `HRM_BASE_URL=http://<host>:<port>/api/v1/external`), `HRM_AUTH_MODE=oauth`, `HRM_CLIENT_ID=kel7_crm`, secret demo dari data awal HRM.
   Di pengaturan mitra HRM, `base_url` CRM diisi alamat CRM (bawaan mereka port 5002).
 - Karena kode Keuangan mengirim callback **tanpa token**, `.env.example` mengaktifkan
@@ -151,6 +156,8 @@ DRAFT --CRM--> CONFIRMED --SCM--> IN_PRODUCTION --SCM--> READY_TO_SHIP --SCM--> 
 - SCM boleh melaporkan status SCM yang lebih maju (CONFIRMED -> SHIPPED); riwayat mencatat lompatannya.
 - Selama DP wajib belum tercatat, perubahan status dari SCM ditolak `422 DP_REQUIRED`.
 - 401: kunci kosong/salah, 403: modul tidak berwenang, 409: urutan status salah.
+- `Idempotency-Key` opsional di `PATCH .../status` dan callback pembayaran: key sama + payload sama -> respons lama
+  (tanpa mutasi ulang), key sama + payload beda -> `409 IDEMPOTENCY_CONFLICT`.
 - Jika SCM/Keuangan mati, status tetap tersimpan, `sync_status=PENDING`, lalu `POST /v1/sales-orders/{id}/retry-sync`.
 
 ## Autentikasi

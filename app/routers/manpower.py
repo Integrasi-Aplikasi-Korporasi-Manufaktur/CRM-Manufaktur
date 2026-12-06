@@ -23,14 +23,14 @@ Idempotency-Key yang sama dipakai di setiap percobaan agar tidak membuat permint
 """
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.enums import SourceModule
 from app.models import ManpowerRequest
 from app.schemas.manpower import ManpowerCreate, ManpowerOut, ManpowerStatusCallback
-from app.security import get_calling_module
+from app.security import get_calling_module, replay_idempotent, store_idempotent
 from app.services import hrm_client
 from app.services.errors import ExternalServiceError
 
@@ -136,7 +136,8 @@ def resend_manpower_request(request_id: int, db: Session = Depends(get_db)):
     """Kirim ulang ke HRM jika pengiriman sebelumnya gagal."""
     item = _get_or_404(db, request_id)
     if item.sent_to_hrm:
-        raise HTTPException(status_code=400, detail="Permintaan ini sudah terkirim ke HRM")
+        raise HTTPException(status_code=422, detail={"code": "MANPOWER_ALREADY_SENT",
+                                                    "message": "Permintaan ini sudah terkirim ke HRM"})
     error = _send_to_hrm(item)
     db.commit()
     db.refresh(item)
@@ -151,7 +152,8 @@ def sync_manpower_status(request_id: int, db: Session = Depends(get_db)):
     HRM tidak memanggil balik CRM; proposal HRM menyatakan peminta membacanya lewat API."""
     item = _get_or_404(db, request_id)
     if not item.sent_to_hrm or not item.hrm_reference_id:
-        raise HTTPException(status_code=400, detail="Permintaan ini belum terkirim ke HRM")
+        raise HTTPException(status_code=422, detail={"code": "MANPOWER_NOT_SENT",
+                                                    "message": "Permintaan ini belum terkirim ke HRM"})
 
     data = hrm_client.get_manpower_request(item.hrm_reference_id)  # 503 jika HRM mati
     if data is None:
@@ -169,13 +171,20 @@ def sync_manpower_status(request_id: int, db: Session = Depends(get_db)):
 def update_status_by_hrm(
     ref: str,
     payload: ManpowerStatusCallback,
+    request: Request,
     db: Session = Depends(get_db),
     caller: SourceModule = Depends(get_calling_module),
 ):
     """Callback dari HRM saat status anggaran/lowongan berubah.
-    {ref} = request_code HRM (yang dikembalikan saat CRM mengirim) atau kode CRM (MR-CRM-...)."""
+    {ref} = request_code HRM (yang dikembalikan saat CRM mengirim) atau kode CRM (MR-CRM-...).
+    Idempotency-Key (opsional): key sama + payload sama -> respons tersimpan,
+    key sama + payload beda -> 409 IDEMPOTENCY_CONFLICT."""
     if caller != SourceModule.HRM:
         raise HTTPException(status_code=403, detail="Hanya modul HRM yang boleh mengirim status permintaan")
+    idem_key = request.headers.get("Idempotency-Key")
+    cached = replay_idempotent(db, idem_key, payload.model_dump(mode="json"))
+    if cached is not None:
+        return cached
     item = (
         db.query(ManpowerRequest)
         .filter((ManpowerRequest.hrm_reference_id == ref) | (ManpowerRequest.request_code == ref))
@@ -188,4 +197,7 @@ def update_status_by_hrm(
         item.finance_reference = payload.finance_reference
     db.commit()
     db.refresh(item)
-    return _to_out(item)
+    body = _to_out(item).model_dump(mode="json")
+    store_idempotent(db, idem_key, payload.model_dump(mode="json"), body)
+    db.commit()
+    return body

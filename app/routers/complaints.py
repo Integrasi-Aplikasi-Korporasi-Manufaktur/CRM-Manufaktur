@@ -30,7 +30,7 @@ Pembagian wewenang:
 """
 from datetime import date, datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session, object_session
 
 from app.database import get_db
@@ -45,7 +45,7 @@ from app.schemas.complaint import (
     ComplaintUpdate,
     normalize_complaint_status,
 )
-from app.security import get_calling_module
+from app.security import get_calling_module, replay_idempotent, store_idempotent
 from app.services import finance_client, scm_client
 from app.services.errors import ExternalServiceError
 
@@ -297,13 +297,20 @@ def forward_complaint(complaint_id: int, db: Session = Depends(get_db)):
 def update_status_by_scm(
     complaint_ref: str,
     payload: ComplaintStatusCallback,
+    request: Request,
     db: Session = Depends(get_db),
     caller: SourceModule = Depends(get_calling_module),
 ):
     """Callback dari SCM: DIPROSES / PENGGANTIAN_DIKIRIM / SELESAI (nama Inggris juga
-    diterima), beserta keputusan DITOLAK / PENGGANTIAN / POTONGAN_HARGA dan catatan."""
+    diterima), beserta keputusan DITOLAK / PENGGANTIAN / POTONGAN_HARGA dan catatan.
+    Idempotency-Key (opsional): key sama + payload sama -> respons tersimpan,
+    key sama + payload beda -> 409 IDEMPOTENCY_CONFLICT."""
     if caller != SourceModule.SCM:
         raise HTTPException(status_code=403, detail="Hanya modul SCM yang boleh memperbarui status komplain")
+    idem_key = request.headers.get("Idempotency-Key")
+    cached = replay_idempotent(db, idem_key, payload.model_dump(mode="json"))
+    if cached is not None:
+        return cached
     complaint = _resolve_complaint(db, complaint_ref)
     if not complaint.forwarded_to_scm:
         raise HTTPException(
@@ -315,7 +322,10 @@ def update_status_by_scm(
         _record_scm_decision(complaint, payload.decision)
     db.commit()
     db.refresh(complaint)
-    return _to_out(complaint)
+    body = _to_out(complaint).model_dump(mode="json")
+    store_idempotent(db, idem_key, payload.model_dump(mode="json"), body)
+    db.commit()
+    return body
 
 
 @router.post("/complaints/{complaint_id}/sync-scm", response_model=ComplaintOut, tags=["Integrasi SCM"])
@@ -426,10 +436,13 @@ def set_decision(complaint_id: int, payload: ComplaintDecisionUpdate, db: Sessio
                 status_code=409,
                 detail="Pesanan ini belum punya invoice, credit note belum bisa dibuat (potongan memotong piutang)",
             )
-        if not payload.credit_amount:
-            raise HTTPException(status_code=400, detail="credit_amount wajib diisi untuk POTONGAN_HARGA")
-        if payload.credit_amount > order.total_amount:
-            raise HTTPException(status_code=400, detail="Nilai potongan tidak boleh melebihi total pesanan")
+        if not payload.credit_amount or payload.credit_amount > order.total_amount:
+            raise HTTPException(
+                status_code=422,
+                detail={"code": "CREDIT_NOTE_AMOUNT_INVALID",
+                        "message": "credit_amount wajib diisi untuk POTONGAN_HARGA dan tidak boleh "
+                                   "melebihi total pesanan"},
+            )
         total_with_tax = payload.credit_amount + finance_client.ppn(payload.credit_amount)
         if order.outstanding_amount is not None and total_with_tax > order.outstanding_amount:
             raise HTTPException(

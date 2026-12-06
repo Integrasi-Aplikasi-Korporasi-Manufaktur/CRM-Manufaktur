@@ -14,10 +14,10 @@ Endpoint (diawali /v1 kecuali disebut lain):
   Dipakai SCM & Keuangan (wajib X-API-Key atau Authorization: Bearer):
     PATCH  /sales-orders/{ref}/status        ubah status sesuai wewenang
     PATCH  /crm/orders/{ref}/status          nama endpoint yang ditulis SCM (sama persis)
-    POST   /invoices/{invoice_no}/payment-callback   status bayar invoice dari Keuangan
-    Alamat tanpa /v1 yang ditulis Keuangan juga dilayani (lihat compat_router):
+    POST   /api/v1/external/invoices/{invoice_no}/payment-callback   status bayar invoice dari Keuangan
+    Alamat tanpa /v1 yang ditulis kelompok lain juga dilayani (lihat compat_router):
     PATCH  /sales-orders/{ref}/status
-    POST   /api/v1/external/invoices/{invoice_no}/payment-callback
+    GET    /sales-orders/{id}                wajib kunci modul (401 tanpa kunci)
 
   {ref} boleh berupa nomor pesanan (SO-202611-0001, yang dikirim CRM ke SCM
   sebagai order_id) atau id angka.
@@ -64,7 +64,13 @@ from app.schemas.sales_order import (
     SalesOrderStatusUpdate,
     normalize_order_status,
 )
-from app.security import caller_is_unauthenticated, get_calling_module, get_payment_callback_caller
+from app.security import (
+    caller_is_unauthenticated,
+    get_calling_module,
+    get_payment_callback_caller,
+    replay_idempotent,
+    store_idempotent,
+)
 from app.services import finance_client, hrm_client, scm_client
 from app.services.errors import ExternalServiceError
 
@@ -658,15 +664,19 @@ def record_advance(order_id: int, payload: AdvanceCreate, db: Session = Depends(
         amount = order.dp_amount_required
         if payload.amount is not None and payload.amount != amount:
             raise HTTPException(
-                status_code=400,
-                detail=f"DP wajib {config.DP_PERCENT}% dari total pesanan, yaitu {amount}",
+                status_code=422,
+                detail={"code": "DP_AMOUNT_INVALID",
+                        "message": f"DP wajib {config.DP_PERCENT}% dari total pesanan, yaitu {amount}"},
             )
     else:
         amount = payload.amount
         if amount is None:
             raise HTTPException(status_code=400, detail="Isi nilai DP")
     if amount > order.total_amount:
-        raise HTTPException(status_code=400, detail="Nilai DP tidak boleh melebihi total pesanan")
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "DP_AMOUNT_INVALID", "message": "Nilai DP tidak boleh melebihi total pesanan"},
+        )
 
     order.advance_amount = amount
     order.advance_received_at = datetime.now()
@@ -737,6 +747,7 @@ def sync_scm_status(order_ref: str, db: Session = Depends(get_db)):
 def update_status_by_partner(
     order_ref: str,
     payload: SalesOrderStatusUpdate,
+    request: Request,
     db: Session = Depends(get_db),
     caller: SourceModule = Depends(get_calling_module),
 ):
@@ -749,7 +760,14 @@ def update_status_by_partner(
     - 409: urutan status tidak valid
     - Mengirim status yang sama dengan status sekarang aman (tidak diproses ulang),
       sehingga modul lain boleh mencoba ulang request yang sempat timeout.
+    - Idempotency-Key (opsional): key sama + payload sama -> respons tersimpan (200),
+      key sama + payload beda -> 409 IDEMPOTENCY_CONFLICT.
     """
+    idem_key = request.headers.get("Idempotency-Key")
+    hashed_payload = payload.model_dump(mode="json")
+    cached = replay_idempotent(db, idem_key, hashed_payload)
+    if cached is not None:
+        return cached
     order = resolve_order(db, order_ref)
     target = payload.status
     _check_owner(target, caller)
@@ -770,11 +788,15 @@ def update_status_by_partner(
     _apply_external_status(order, target, caller, note)
     db.commit()
     db.refresh(order)
-    return _to_out(order, SalesOrderDetail, hrm_client.get_sales_name_map())
+    response = _to_out(order, SalesOrderDetail, hrm_client.get_sales_name_map())
+    body = response.model_dump(mode="json")
+    store_idempotent(db, idem_key, hashed_payload, body)
+    db.commit()
+    return body
 
 
 @router.post(
-    "/invoices/{invoice_no}/payment-callback",
+    "/api/v1/external/invoices/{invoice_no}/payment-callback",
     response_model=SalesOrderDetail,
     tags=["Integrasi SCM & Keuangan"],
 )
@@ -797,6 +819,12 @@ def invoice_payment_callback(
     """
     if caller != SourceModule.FINANCE:
         raise HTTPException(status_code=403, detail="Hanya modul Keuangan yang boleh mengirim status pembayaran invoice")
+
+    idem_key = idempotency_key or None
+    hashed_payload = {"invoice_no": invoice_no, **payload.model_dump(mode="json")}
+    cached = replay_idempotent(db, idem_key, hashed_payload)
+    if cached is not None:
+        return cached
 
     order = (
         db.query(SalesOrder)
@@ -848,7 +876,11 @@ def invoice_payment_callback(
 
     db.commit()
     db.refresh(order)
-    return _to_out(order, SalesOrderDetail, hrm_client.get_sales_name_map())
+    response = _to_out(order, SalesOrderDetail, hrm_client.get_sales_name_map())
+    body = response.model_dump(mode="json")
+    store_idempotent(db, idem_key, hashed_payload, body)
+    db.commit()
+    return body
 
 
 # ---------------------------------------------------------------------------
@@ -858,10 +890,17 @@ compat_router.add_api_route(
     "/sales-orders/{order_ref}/status", update_status_by_partner,
     methods=["PATCH"], response_model=SalesOrderDetail,
 )
+
+
+def get_sales_order_for_partner(
+    order_id: str,
+    db: Session = Depends(get_db),
+    caller: SourceModule = Depends(get_calling_module),
+):
+    """Alamat tanpa /v1 milik kontrak mitra: wajib kunci modul (401 tanpa kunci)."""
+    return get_sales_order(order_id, db)
+
+
 compat_router.add_api_route(
-    "/api/v1/external/invoices/{invoice_no}/payment-callback", invoice_payment_callback,
-    methods=["POST"], response_model=SalesOrderDetail,
-)
-compat_router.add_api_route(
-    "/sales-orders/{order_id}", get_sales_order, methods=["GET"], response_model=SalesOrderDetail,
+    "/sales-orders/{order_id}", get_sales_order_for_partner, methods=["GET"], response_model=SalesOrderDetail,
 )
