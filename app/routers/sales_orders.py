@@ -790,6 +790,7 @@ def update_status_by_partner(
     db.refresh(order)
     response = _to_out(order, SalesOrderDetail, hrm_client.get_sales_name_map())
     body = response.model_dump(mode="json")
+    db.commit()  # mutasi pesanan dulu; key yang tertahan transaksi batal tidak boleh ada
     store_idempotent(db, idem_key, hashed_payload, body)
     db.commit()
     return body
@@ -878,6 +879,7 @@ def invoice_payment_callback(
     db.refresh(order)
     response = _to_out(order, SalesOrderDetail, hrm_client.get_sales_name_map())
     body = response.model_dump(mode="json")
+    db.commit()  # mutasi pesanan dulu; key yang tertahan transaksi batal tidak boleh ada
     store_idempotent(db, idem_key, hashed_payload, body)
     db.commit()
     return body
