@@ -170,6 +170,20 @@ def create_customer_advance(payload: dict, request_id: str) -> dict:
     return {"advance_id": str(ref) if ref is not None else None}
 
 
+def refund_customer_advance(payload: dict, request_id: str) -> dict:
+    """Refund DP saat SO batal. Nominal ditentukan Keuangan dari sisa DP.
+    Mengembalikan {"advance_id", "status", "amount_minor"}."""
+    if USE_MOCK_SERVICES:
+        check_mock_failure("FINANCE")
+        return {"advance_id": f"ADV-{payload['order_number']}", "status": "REFUNDED", "amount_minor": 0}
+    raw = post_json(
+        "FINANCE", FINANCE_BASE_URL, "/customer-advance-refunds",
+        {"sales_order_id": payload["order_number"], "refunded_on": payload["refunded_on"]}, request_id,
+    )
+    return {"advance_id": raw.get("advance_id"), "status": raw.get("status"),
+            "amount_minor": raw.get("amount_minor")}
+
+
 # ---------------------------------------------------------------------------
 # Credit note (potongan harga dari komplain kualitas). Memotong piutang, tanpa refund.
 # amount_minor = nilai SEBELUM PPN; Keuangan menambahkan PPN 11% sendiri.

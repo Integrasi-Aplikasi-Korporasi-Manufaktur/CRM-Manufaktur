@@ -44,7 +44,7 @@ Penanganan gangguan (Subbab 2.6 poin 3):
     dicatat di sync_error. Kirim ulang lewat /retry-sync. X-Request-ID dan
     Idempotency-Key yang sama dipakai di setiap percobaan agar tidak ada data ganda.
 """
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from sqlalchemy import func, or_
@@ -269,7 +269,8 @@ def _send_production_request(order: SalesOrder) -> str | None:
             for i in order.items
         ],
         "required_date": required.isoformat(),
-        "requested_at": datetime.now().isoformat(timespec="seconds"),
+        # Kontrak: waktu ISO-8601 UTC. Jam lokal server tidak boleh bocor ke payload lintas modul.
+        "requested_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
     try:
         result = scm_client.create_production_request(
@@ -583,31 +584,49 @@ def confirm_sales_order(order_id: int, db: Session = Depends(get_db)):
 
 @router.post("/sales-orders/{order_id}/cancel", response_model=SalesOrderDetail)
 def cancel_sales_order(order_id: int, db: Session = Depends(get_db)):
-    """Batalkan pesanan hanya pada tahap aman: belum ada DP, belum dikirim ke SCM, belum ada invoice.
-    Kasus ber-DP/ber-invoice ditolak 409: refund DP atau koreksi invoice adalah alur Keuangan terpisah."""
+    """Batalkan pesanan pada dua tahap sesuai kontrak.
+
+    Tahap aman (tanpa DP, tanpa invoice, belum dikirim ke SCM) langsung CANCELLED.
+    Tahap lanjut (DP sudah tercatat) me-refund DP ke Keuangan lebih dulu; gagal refund
+    berarti status tidak berubah. Invoice terbit atau produksi berjalan tidak bisa dibatalkan
+    lewat endpoint ini."""
     order = get_order_or_404(db, order_id)
+    if order.status == S.CANCELLED:
+        return _to_out(order, SalesOrderDetail, hrm_client.get_sales_name_map())
     if order.invoice_id:
         raise HTTPException(
             status_code=409,
-            detail=f"Invoice {order.invoice_id} sudah terbit; koreksi lewat credit note di Keuangan, bukan cancel SO",
-        )
-    if order.advance_reference:
-        raise HTTPException(
-            status_code=409,
-            detail="DP sudah diterima di Keuangan; pembatalan memerlukan refund DP lewat Keuangan",
+            detail={"code": "INVOICE_EXISTS",
+                    "message": f"Invoice {order.invoice_id} sudah terbit; koreksi lewat credit note di Keuangan"},
         )
     if order.production_request_id:
         raise HTTPException(
             status_code=409,
-            detail="Pesanan sudah dikirim ke SCM; produksi harus dihentikan di SCM dulu",
+            detail={"code": "PRODUCTION_STARTED",
+                    "message": "Pesanan sudah dikirim ke SCM; SCM tidak punya endpoint pembatalan"},
         )
     if order.status not in (S.DRAFT, S.CONFIRMED):
         raise HTTPException(
             status_code=409,
-            detail=f"Pesanan berstatus {order.status.value}; hanya DRAFT/CONFIRMED yang bisa dibatalkan",
+            detail={"code": "INVALID_STATUS",
+                    "message": f"Pesanan berstatus {order.status.value}; hanya DRAFT/CONFIRMED yang bisa dibatalkan"},
         )
-    _record_status(order, S.CANCELLED, SourceModule.CRM,
-                   "Dibatalkan CRM pada tahap aman (tanpa DP, tanpa invoice, tanpa produksi)")
+    note = "Dibatalkan CRM pada tahap aman (tanpa DP, tanpa invoice, tanpa produksi)"
+    if order.advance_reference:
+        try:
+            finance_client.refund_customer_advance(
+                {"order_number": order.order_number, "refunded_on": datetime.now().date().isoformat()},
+                request_id=f"customer-advance-refund:{order.order_number}",
+            )
+        except ExternalServiceError as exc:
+            raise HTTPException(
+                status_code=409,
+                detail={"code": "REFUND_REQUIRED",
+                        "message": f"Refund DP ke Keuangan gagal ({exc.upstream_code or exc.reason}); "
+                                   "status pesanan tidak diubah"},
+            ) from exc
+        note = "Dibatalkan CRM setelah DP direfund Keuangan"
+    _record_status(order, S.CANCELLED, SourceModule.CRM, note)
     db.commit()
     db.refresh(order)
     return _to_out(order, SalesOrderDetail, hrm_client.get_sales_name_map())
@@ -796,11 +815,8 @@ def update_status_by_partner(
     return body
 
 
-@router.post(
-    "/api/v1/external/invoices/{invoice_no}/payment-callback",
-    response_model=SalesOrderDetail,
-    tags=["Integrasi SCM & Keuangan"],
-)
+# Callback pembayaran tidak didaftarkan di `router` (prefix /v1) agar tidak lahir path
+# ganda /v1/api/v1/...; satu-satunya alamat adalah versi compat di bawah.
 def invoice_payment_callback(
     invoice_no: str,
     payload: InvoicePaymentCallback,
@@ -894,7 +910,7 @@ compat_router.add_api_route(
 )
 compat_router.add_api_route(
     "/api/v1/external/invoices/{invoice_no}/payment-callback", invoice_payment_callback,
-    methods=["POST"], response_model=SalesOrderDetail,
+    methods=["POST"], response_model=SalesOrderDetail, tags=["Integrasi SCM & Keuangan"],
 )
 
 
