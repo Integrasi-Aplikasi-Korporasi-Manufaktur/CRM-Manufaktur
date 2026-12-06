@@ -6,11 +6,13 @@ Mengikuti KODE ASLI HRM (repo HRM-Manufaktur):
     HRM_BASE_URL = http://<host-hrm>/api/v1/external
     POST http://<host-hrm>/oauth/token                  (HRM_AUTH_MODE=oauth, client kel7_crm)
     GET  {HRM_BASE_URL}/employees?role=sales            -> {"items": [{employee_code, full_name, status}]}
-    POST {HRM_BASE_URL}/manpower-requests               requester_system, department_code,
+    POST {HRM_BASE_URL}/manpower-requests               request_code, requester_system, department_code,
                                                         position_title, headcount,
                                                         estimated_salary, period, reason
     GET  {HRM_BASE_URL}/manpower-requests               daftar semua permintaan. HRM tidak punya
                                                         GET per id, jadi CRM mencari request_code.
+
+Idempotency-Key pengiriman memakai kode CRM (request_code), bukan id angka.
 """
 from app.config import HRM_BASE_URL, HRM_EMPLOYEES_PATH, HRM_MANPOWER_PATH, USE_MOCK_SERVICES
 from app.services.errors import ExternalServiceError
@@ -102,6 +104,7 @@ DEPARTMENT_CODES = {"SALES": "SLS", "PENJUALAN": "SLS", "MARKETING": "SLS", "PRO
 def _manpower_payload(payload: dict) -> dict:
     department = payload["department"].strip().upper()
     return {
+        "request_code": payload["request_code"],
         "requester_system": "CRM",
         "department_code": DEPARTMENT_CODES.get(department, department),
         "position_title": payload["position"],

@@ -19,8 +19,9 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.enums import CustomerType
+from app.enums import CustomerType, SourceModule
 from app.models import Contact, Customer
+from app.security import get_calling_module
 from app.schemas.customer import (
     ContactCreate,
     ContactOut,
@@ -235,8 +236,13 @@ def delete_contact(customer_id: int, contact_id: int, db: Session = Depends(get_
 
 
 @compat_router.get("/customers/{customer_ref}", response_model=CustomerDetail)
-def get_customer_for_partner(customer_ref: str, db: Session = Depends(get_db)):
-    """{customer_ref} boleh kode pelanggan (CUST-001, yang dikirim CRM ke Keuangan) atau id angka."""
+def get_customer_for_partner(
+    customer_ref: str,
+    db: Session = Depends(get_db),
+    caller: SourceModule = Depends(get_calling_module),
+):
+    """{customer_ref} boleh kode pelanggan (CUST-001, yang dikirim CRM ke Keuangan) atau id angka.
+    Alamat tanpa /v1 milik kontrak mitra: wajib kunci modul (401 tanpa kunci)."""
     customer = db.query(Customer).filter(Customer.code == customer_ref).first()
     if customer is None and customer_ref.isdigit():
         customer = db.get(Customer, int(customer_ref))

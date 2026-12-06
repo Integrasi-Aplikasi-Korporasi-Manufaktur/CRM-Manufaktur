@@ -10,13 +10,17 @@ X-API-Key). Dua-duanya memakai kunci yang sama.
 CRM menentukan "siapa yang memanggil" dari kunci ini, BUKAN dari isi body,
 sehingga satu modul tidak bisa mengaku sebagai modul lain.
 """
+import hashlib
+import json
 import secrets
 import time
 
 from fastapi import Header, HTTPException, Request, status
+from sqlalchemy.orm import Session
 
 from app import config
 from app.enums import SourceModule
+from app.models import PartnerIdempotency
 
 
 def _extract_key(x_api_key: str | None, authorization: str | None) -> str | None:
@@ -66,6 +70,39 @@ def issue_token(client_id: str, client_secret: str) -> dict:
     token = secrets.token_urlsafe(32)
     _issued_tokens[token] = (entry[0], now + config.PARTNER_TOKEN_TTL_SECONDS)
     return {"access_token": token, "token_type": "Bearer", "expires_in": config.PARTNER_TOKEN_TTL_SECONDS}
+
+
+# ---------------------------------------------------------------------------
+# Idempotency-Key callback mitra (Tabel C #17/#19/#23/#25)
+# ---------------------------------------------------------------------------
+def _payload_hash(body) -> str:
+    text = json.dumps(body, sort_keys=True)  # body: dict siap-JSON (model_dump(mode="json"))
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def replay_idempotent(db: Session, key: str | None, payload: dict) -> dict | None:
+    """Respons lama jika key + payload sama; 409 jika key sama tapi payload beda."""
+    if not key:
+        return None
+    record = db.query(PartnerIdempotency).filter(PartnerIdempotency.key == key).first()
+    if record is None:
+        return None
+    if record.payload_hash == _payload_hash(payload):
+        return json.loads(record.response_json)
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail={"code": "IDEMPOTENCY_CONFLICT",
+                "message": "Idempotency-Key sudah digunakan dengan payload berbeda."},
+    )
+
+
+def store_idempotent(db: Session, key: str | None, payload: dict, response: dict) -> None:
+    """Simpan respons sukses. Dipanggil setelah mutasi agar ikut transaksi handler."""
+    if key:
+        db.add(PartnerIdempotency(
+            key=key, payload_hash=_payload_hash(payload), status_code=200,
+            response_json=json.dumps(response, default=str),
+        ))
 
 
 def caller_is_unauthenticated(request: Request) -> bool:

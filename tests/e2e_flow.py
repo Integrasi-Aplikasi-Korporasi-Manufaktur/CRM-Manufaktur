@@ -148,7 +148,8 @@ def main():
               r.status_code == 422 and r.json()["error"]["code"] == "DP_REQUIRED", r)
         check("Nominal DP wajib = 30% dari total (4.749.000)", body["dp_amount_required"] == 4_749_000, r)
         r = c.post(f"/v1/sales-orders/{oid}/advance", json={"amount": 1_000})
-        check("DP wajib selain 30% ditolak (400)", r.status_code == 400, r)
+        check("DP wajib selain 30% ditolak (422 DP_AMOUNT_INVALID)",
+              r.status_code == 422 and r.json()["error"]["code"] == "DP_AMOUNT_INVALID", r)
         r = c.post(f"/v1/sales-orders/{oid}/advance", json={})
         body = r.json()
         check("DP dicatat -> pesanan otomatis dikirim ke SCM",
@@ -373,7 +374,8 @@ def main():
         r = c.post(pay_url, json={"sales_order_id": "SO-LAIN", "status": "PAID"}, headers=FINANCE)
         check("sales_order_id tidak cocok -> 409", r.status_code == 409, r)
         r = c.post(pay_url, json={"sales_order_id": ref, "status": "PAID", "paid_minor": 3_995_000,
-                                    "outstanding_minor": 0}, headers=FINANCE)
+                                    "outstanding_minor": 0},
+                   headers={**FINANCE, "Idempotency-Key": f"invoice:{ref}:payment:1"})
         body = r.json()
         check("Lunas (PAID) -> pesanan COMPLETED, completed_at & paid_at terisi",
               r.status_code == 200 and body["status"] == "COMPLETED"
@@ -391,7 +393,7 @@ def main():
         r = c.patch(f"/sales-orders/{ref}/status", json={"status": "COMPLETED"}, headers=FINANCE)
         check("PATCH /sales-orders/{id}/status tanpa /v1 (alamat Keuangan) juga jalan", r.status_code == 200, r)
         r = c.post(f"/v1/invoices/{invoice_no}/payment-callback", json={"status": "PAID"}, headers=FINANCE)
-        check("Callback juga tersedia di /v1/invoices/{no}/payment-callback", r.status_code == 200, r)
+        check("Callback pembayaran tidak dilayani di /v1/invoices/{no}/payment-callback", r.status_code == 404, r)
 
         # ------------------------------------------------------------------
         section("11. SCM melompat maju & CRM membaca status SCM")
@@ -492,7 +494,8 @@ def main():
         check("DP pada pesanan DRAFT ditolak (409)", r.status_code == 409, r)
         c.post(f"/v1/sales-orders/{o14['id']}/confirm")
         r = c.post(f"/v1/sales-orders/{o14['id']}/advance", json={"amount": 5_000_000})
-        check("DP melebihi total pesanan ditolak (400)", r.status_code == 400, r)
+        check("DP melebihi total pesanan ditolak (422 DP_AMOUNT_INVALID)",
+              r.status_code == 422 and r.json()["error"]["code"] == "DP_AMOUNT_INVALID", r)
         r = c.post(f"/v1/sales-orders/{o14['id']}/advance", json={"amount": 0})
         check("DP bernilai 0 ditolak (400)", r.status_code == 400, r)
         r = c.post(f"/v1/sales-orders/{o14['id']}/advance", json={"amount": 300_000})
@@ -537,9 +540,15 @@ def main():
                     json={"status": "DIPROSES", "decision": "PENGGANTIAN"}, headers=SCM)
         check("Keputusan SCM tersimpan", r.json()["scm_decision"] == "PENGGANTIAN", r)
         r = c.patch(dec, json={"decision": "POTONGAN_HARGA"})
-        check("POTONGAN_HARGA tanpa credit_amount ditolak (400)", r.status_code == 400, r)
-        r = c.patch(dec, json={"decision": "POTONGAN_HARGA", "credit_amount": 99_000_000})
-        check("Potongan melebihi total pesanan ditolak (400)", r.status_code == 400, r)
+        check("POTONGAN_HARGA keputusan SCM PENGGANTIAN tanpa note ditolak (422 CREDIT_NOTE_NOTE_REQUIRED)",
+              r.status_code == 422 and r.json()["error"]["code"] == "CREDIT_NOTE_NOTE_REQUIRED", r)
+        r = c.patch(dec, json={"decision": "POTONGAN_HARGA", "note": "Barang tidak diganti"})
+        check("POTONGAN_HARGA tanpa credit_amount ditolak (422 CREDIT_NOTE_AMOUNT_INVALID)",
+              r.status_code == 422 and r.json()["error"]["code"] == "CREDIT_NOTE_AMOUNT_INVALID", r)
+        r = c.patch(dec, json={"decision": "POTONGAN_HARGA", "credit_amount": 99_000_000,
+                               "note": "Barang tidak diganti"})
+        check("Potongan melebihi total pesanan ditolak (422 CREDIT_NOTE_AMOUNT_INVALID)",
+              r.status_code == 422 and r.json()["error"]["code"] == "CREDIT_NOTE_AMOUNT_INVALID", r)
         r = c.patch(dec, json={"decision": "TIDAK_ADA"})
         check("Keputusan tidak dikenal ditolak (400)", r.status_code == 400, r)
 
@@ -556,7 +565,8 @@ def main():
         r = c.patch(dec, json={"decision": "DITOLAK"})
         check("Staf tidak boleh menimpa keputusan SCM (409)", r.status_code == 409, r)
         r = c.patch(dec, json={"decision": "POTONGAN_HARGA", "credit_amount": 100_000})
-        check("SCM PENGGANTIAN: potongan tanpa alasan ditolak (400)", r.status_code == 400, r)
+        check("SCM PENGGANTIAN: potongan tanpa alasan ditolak (422 CREDIT_NOTE_NOTE_REQUIRED)",
+              r.status_code == 422 and r.json()["error"]["code"] == "CREDIT_NOTE_NOTE_REQUIRED", r)
         r = c.patch(dec, json={"decision": "PENGGANTIAN", "note": "Kirim barang pengganti"})
         check("Keputusan PENGGANTIAN tersimpan tanpa credit note",
               r.status_code == 200 and r.json()["decision"] == "PENGGANTIAN" and r.json()["credit_note_id"] is None, r)
@@ -602,7 +612,8 @@ def main():
         check("HRM mati -> permintaan tersimpan, belum terkirim, send_error terisi",
               r.status_code == 201 and down["sent_to_hrm"] is False and down["send_error"], r)
         r = c.post(f"/v1/manpower-requests/{down['id']}/sync-hrm")
-        check("Baca status sebelum terkirim ditolak (400)", r.status_code == 400, r)
+        check("Baca status sebelum terkirim ditolak (422 MANPOWER_NOT_SENT)",
+              r.status_code == 422 and r.json()["error"]["code"] == "MANPOWER_NOT_SENT", r)
         r = c.get("/v1/manpower-requests", params={"sent_to_hrm": "false"})
         check("Filter sent_to_hrm=false menemukan permintaan tertunda", any(x["id"] == down["id"] for x in r.json()), r)
         simulate_down()
@@ -610,7 +621,8 @@ def main():
         check("Kirim ulang setelah HRM pulih -> terkirim",
               r.status_code == 200 and r.json()["sent_to_hrm"] and r.json()["hrm_reference_id"], r)
         r = c.post(f"/v1/manpower-requests/{down['id']}/send")
-        check("Kirim ulang yang sudah terkirim ditolak (400)", r.status_code == 400, r)
+        check("Kirim ulang yang sudah terkirim ditolak (422 MANPOWER_ALREADY_SENT)",
+              r.status_code == 422 and r.json()["error"]["code"] == "MANPOWER_ALREADY_SENT", r)
         ref_down = c.get(f"/v1/manpower-requests/{down['id']}").json()["hrm_reference_id"]
         hrm_client.MOCK_MANPOWER_STATUS[ref_down] = {"status": "REJECTED"}
         r = c.post(f"/v1/manpower-requests/{down['id']}/sync-hrm")
@@ -626,7 +638,9 @@ def main():
 
     with TestClient(app) as c:
         section("17. Kontrak bersama: DP > 50 juta, error, alamat & akses mitra")
-        r = c.get(f"/customers/{c.get(f'/v1/customers/{customer_id}').json()['code']}")
+        cust_code = c.get(f"/v1/customers/{customer_id}").json()["code"]
+        check("GET /customers/{kode} tanpa /v1 tanpa kunci -> 401", c.get(f"/customers/{cust_code}").status_code == 401)
+        r = c.get(f"/customers/{cust_code}", headers=FINANCE)
         check("GET /customers/{kode} tanpa /v1 berisi credit_limit_minor & IDR",
               r.status_code == 200 and r.json()["credit_limit_minor"] == 50_000_000 and r.json()["currency"] == "IDR", r)
         c.put(f"/v1/customers/{customer_id}", json={"credit_limit": 500_000_000})
@@ -643,8 +657,10 @@ def main():
         r = c.post(f"/v1/sales-orders/{ob['id']}/retry-sync")
         check("Retry: DP terkirim lalu pesanan diteruskan ke SCM",
               r.json()["advance_reference"] and r.json()["production_request_id"], r)
-        r = c.get(f"/sales-orders/{ob['order_number']}", headers={"X-Request-ID": "uji-123"})
-        check("GET /sales-orders/{nomor} tanpa /v1, X-Request-ID diteruskan",
+        check("GET /sales-orders/{nomor} tanpa /v1 tanpa kunci -> 401",
+              c.get(f"/sales-orders/{ob['order_number']}").status_code == 401)
+        r = c.get(f"/sales-orders/{ob['order_number']}", headers={**FINANCE, "X-Request-ID": "uji-123"})
+        check("GET /sales-orders/{nomor} tanpa /v1 (ber-kunci), X-Request-ID diteruskan",
               r.status_code == 200 and r.headers.get("X-Request-ID") == "uji-123", r)
         r = c.get("/v1/customers/9999")
         check("Bentuk error bersama {error: {code, message, request_id}}",

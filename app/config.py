@@ -36,7 +36,7 @@ MOCK_FAIL_MODULES = {
 #
 # Kontrak kelompok lain menaruh endpoint di bawah prefix modulnya sendiri:
 #   SCM      : <host>/v1/scm   (GET /products, POST /production-requests, ...)
-#   HRM      : <host>/v1/hrm   (atau sesuai kesepakatan)
+#   HRM      : <host>/api/v1/external   (atau sesuai kesepakatan)
 #   Keuangan : <host>/v1       (POST /credit-checks, POST /invoices, ...)
 # Jadi isi BASE_URL sampai prefix tersebut.
 # ---------------------------------------------------------------------------
