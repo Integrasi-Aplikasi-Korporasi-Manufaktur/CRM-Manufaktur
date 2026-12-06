@@ -49,7 +49,7 @@ terpisah sehingga `crm.db` tidak tersentuh.
 | Pelanggan & kontak | `GET/POST /customers`, `GET/PUT /customers/{id}`, `PATCH /customers/{id}/status`, `GET/POST /customers/{id}/contacts`, `PUT/DELETE /customers/{id}/contacts/{cid}` |
 | Lead | `GET/POST /leads`, `GET/PUT /leads/{id}`, `PATCH /leads/{id}/stage`, `POST /leads/{id}/convert` |
 | Quotation | `GET/POST /quotations`, `GET/PUT/DELETE /quotations/{id}`, `PATCH /quotations/{id}/status` |
-| Sales order | `GET/POST /sales-orders` (POST menerima `payment_term_days`, `required_date`), `GET /sales-orders/{id atau nomor}`, `POST /sales-orders/{id}/confirm`, `POST /sales-orders/{id}/retry-sync`, `POST /sales-orders/{ref}/sync-scm`, `POST /sales-orders/{id}/advance` (catat DP) |
+| Sales order | `GET/POST /sales-orders` (POST menerima `payment_term_days`, `required_date`), `GET /sales-orders/{id atau nomor}`, `POST /sales-orders/{id}/confirm`, `POST /sales-orders/{id}/retry-sync`, `POST /sales-orders/{ref}/sync-scm`, `POST /sales-orders/{id}/advance` (catat DP), `POST /sales-orders/{id}/cancel` (dua tahap: refund DP bila sudah tercatat) |
 | Komplain | `GET/POST /complaints`, `GET/PATCH /complaints/{id}`, `POST /complaints/{id}/forward`, `POST /complaints/{id}/sync-scm`, `PATCH /complaints/{id}/decision` (keputusan; potongan harga memicu credit note), `POST /complaints/{id}/credit-note` (kirim ulang) |
 | Tenaga kerja (HRM) | `GET/POST /manpower-requests`, `GET /manpower-requests/{id}`, `POST /manpower-requests/{id}/send`, `POST /manpower-requests/{id}/sync-hrm` |
 | Dashboard | `GET /dashboard/summary` |
@@ -86,6 +86,7 @@ Callback komplain SCM hanya di `/v1/crm/complaints/{nomor}/status`.
 | Keuangan | `POST /oauth/token` | sebelum memanggil API Keuangan | - |
 | Keuangan | `POST /v1/credit-checks` | konfirmasi pesanan **dan** sebelum invoice | `credit-check:{so}` |
 | Keuangan | `POST /v1/customer-advances` | DP dicatat | `customer-advance:{so}` |
+| Keuangan | `POST /v1/customer-advance-refunds` | SO dibatalkan setelah DP tercatat | `customer-advance-refund:{so}` |
 | Keuangan | `POST /v1/invoices` | SCM melapor `SHIPPED` | `invoice:{so}` |
 | Keuangan | `POST /v1/credit-notes` | potongan harga komplain | `credit-note:{komplain}` |
 | Keuangan | `POST /v1/discounts/calculate` | isi/simpan quotation | - |

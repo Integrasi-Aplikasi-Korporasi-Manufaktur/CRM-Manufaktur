@@ -111,6 +111,11 @@ class CustomerAdvanceRequest(Strict):
     amount_minor: int = Field(gt=0)
 
 
+class CustomerAdvanceRefundRequest(Strict):
+    sales_order_id: str = Field(min_length=1)
+    refunded_on: date
+
+
 class CreditNoteRequest(Strict):
     complaint_id: str = Field(min_length=1)
     invoice_no: str = Field(min_length=1)
@@ -126,6 +131,7 @@ class FinanceState:
     invoice_error = False
     lose_response = False             # invoice tersimpan tapi jawabannya hilang
     invoices: dict[str, dict] = {}    # invoice_no -> data
+    advances: dict[str, dict] = {}    # sales_order_id -> data DP
     stored: dict[str, tuple] = {}     # Idempotency-Key -> (payload, respons)
     calls: list[dict] = []
 
@@ -216,7 +222,29 @@ def make_finance():
             return err
         key = request.headers["idempotency-key"]
         old = replay(key, body)
-        return old if old is not None else save(key, body, {"advance_id": 71, "status": "OPEN"})
+        if old is not None:
+            return old
+        advance_id = 70 + len(S.advances) + 1
+        S.advances[body["sales_order_id"]] = {"id": advance_id, "amount_minor": body["amount_minor"]}
+        return save(key, body, {"advance_id": advance_id, "status": "OPEN"})
+
+    @api.post("/v1/customer-advance-refunds")
+    async def advance_refunds(request: Request):
+        body, err = await receive(request, CustomerAdvanceRefundRequest)
+        if err:
+            return err
+        key = request.headers["idempotency-key"]
+        old = replay(key, body)
+        if old is not None:
+            return old
+        advance = S.advances.get(body["sales_order_id"])
+        if advance is None:
+            return fin_error(404, "ADVANCE_NOT_FOUND")
+        if f"INV-{body['sales_order_id']}" in S.invoices:
+            return fin_error(422, "ADVANCE_ALREADY_APPLIED")
+        S.advances.pop(body["sales_order_id"])
+        return save(key, body, {"advance_id": advance["id"], "status": "REFUNDED",
+                                "amount_minor": advance["amount_minor"]})
 
     @api.post("/v1/credit-notes")
     async def credit_notes(request: Request):
@@ -258,6 +286,7 @@ def make_finance():
 # Stub SCM (Kelompok 8)
 # ===========================================================================
 class ScmState:
+    fail_production = False
     production: dict[str, dict] = {}
     complaints: dict[str, dict] = {}
     requests: dict[str, dict] = {}   # Idempotency-Key -> id
@@ -296,6 +325,8 @@ def make_scm():
         body = await request.json()
         if not check_auth(request):
             return JSONResponse({"error": "unauthorized"}, status_code=401)
+        if S.fail_production:  # SO tetap CONFIRMED tanpa production_request_id
+            return JSONResponse({"error": "SCM sedang mati"}, status_code=503)
         S.calls[-1]["body"] = body
         missing = [f for f in ("order_id", "product_id", "quantity", "requested_date") if f not in body]
         if missing:  # SCM menolak bentuk yang tidak sesuai proposalnya
@@ -779,6 +810,35 @@ def main():
               r.status_code == 200 and r.json()["status"] == "CANCELLED", r)
         r = c.post(f"/v1/sales-orders/{oid}/cancel")
         check("Cancel SO yang sudah berinvoice/produksi -> 409", r.status_code == 409, r)
+
+        # Tahap lanjut: SO baru dengan DP, belum invoice, belum ke SCM -> refund dulu lalu CANCELLED
+        req = c.post("/v1/quotations", json={"customer_id": cid, "sales_id": "EMP-005",
+                                             "items": [{"product_id": "OIL-001", "quantity": 1}]}).json()["id"]
+        c.patch(f"/v1/quotations/{req}/status", json={"status": "SENT"})
+        c.patch(f"/v1/quotations/{req}/status", json={"status": "APPROVED"})
+        ry = c.post("/v1/sales-orders", json={"quotation_id": req, "payment_term_days": 30})
+        yid = ry.json()["id"]
+        ScmState.fail_production = True  # pesanan belum sampai SCM -> masih boleh direfund
+        try:
+            c.post(f"/v1/sales-orders/{yid}/confirm")
+            adv_y = c.post(f"/v1/sales-orders/{yid}/advance", json={"amount": 1_000})
+        finally:
+            ScmState.fail_production = False
+        check("SO tahap lanjut: DP tercatat tanpa terkirim ke SCM",
+              adv_y.status_code == 200 and adv_y.json()["advance_reference"]
+              and not adv_y.json()["production_request_id"], adv_y)
+        r = c.post(f"/v1/sales-orders/{yid}/cancel")
+        refund_call = last_call(FIN.calls, "/customer-advance-refunds")
+        check("Cancel SO ber-DP merefund DP lalu CANCELLED",
+              r.status_code == 200 and r.json()["status"] == "CANCELLED"
+              and refund_call is not None
+              and refund_call["body"]["sales_order_id"] == c.get(f"/v1/sales-orders/{yid}").json()["order_number"], r)
+        S_fin = FIN
+        S_fin.advances.clear()
+        r = c.post(f"/v1/sales-orders/{yid}/cancel")
+        check("Cancel ulang SO CANCELLED idempoten 200 tanpa refund kedua",
+              r.status_code == 200 and r.json()["status"] == "CANCELLED"
+              and len([x for x in FIN.calls if x["path"] == "/v1/customer-advance-refunds"]) == 1, r)
 
     engine.dispose()
     if TEST_DB.exists():
