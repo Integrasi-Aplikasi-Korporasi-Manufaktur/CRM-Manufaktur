@@ -36,7 +36,7 @@ from sqlalchemy.orm import Session, object_session
 
 from app.database import get_db
 from app.instance import instance_token
-from app.enums import ComplaintCategory, ComplaintDecision, ComplaintPriority, ComplaintStatus, SourceModule
+from app.enums import ComplaintCategory, ComplaintDecision, ComplaintPriority, ComplaintStatus, SourceModule, SyncStatus
 from app.models import Complaint, CreditNote
 from app.routers.sales_orders import get_order_or_404
 from app.schemas.complaint import (
@@ -382,6 +382,11 @@ def _send_credit_note(complaint: Complaint) -> str | None:
     except ExternalServiceError as exc:
         return (f"Credit note ke Keuangan gagal: {exc.upstream_code or exc.reason}. "
                 f"Coba lagi lewat POST /complaints/{complaint.id}/credit-note")
+    if result.get("pending_approval"):
+        complaint.finance_approval_id = str(result["approval_id"])
+        complaint.sync_status = SyncStatus.PENDING_APPROVAL
+        complaint.sync_error = f"Menunggu approval Keuangan #{result['approval_id']}"
+        return None
     ref = result.get("credit_note_id") or result.get("id")
     if not ref:
         return "Credit note: respons Keuangan tidak berisi id credit note"

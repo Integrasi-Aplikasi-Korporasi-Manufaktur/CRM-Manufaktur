@@ -34,6 +34,8 @@ NEW_COLUMNS = {
         "invoice_due_date": "DATE",
         "invoice_total": "INTEGER",
         "outstanding_amount": "INTEGER",
+        "finance_approval_id": "VARCHAR(50)",
+        "advance_refund_requested_on": "DATE",
     },
     "manpower_requests": {
         "period": "VARCHAR(7)",
@@ -46,6 +48,9 @@ NEW_COLUMNS = {
         "lot_no": "VARCHAR(50)",
         "scm_decision": "VARCHAR(30)",
         "credit_issued_on": "DATE",
+        "finance_approval_id": "VARCHAR(50)",
+        "sync_status": "VARCHAR(30) NOT NULL DEFAULT 'SYNCED'",
+        "sync_error": "TEXT",
     },
 }
 

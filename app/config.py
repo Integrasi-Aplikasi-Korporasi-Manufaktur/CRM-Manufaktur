@@ -43,14 +43,11 @@ MOCK_FAIL_MODULES = {
 
 
 def _base_url(prefix: str, suffix: str) -> str:
-    """Cukup isi <MODUL>_NGROK_URL (link ngrok saja), akhiran path ditambahkan otomatis.
-    <MODUL>_BASE_URL dipakai jika diisi (menang atas link ngrok)."""
     full = os.getenv(f"{prefix}_BASE_URL", "").strip().rstrip("/")
     if full:
-        return full
+        return full if full.endswith(suffix) else full + suffix
     link = os.getenv(f"{prefix}_NGROK_URL", "").strip().rstrip("/")
     return f"{link}{suffix}" if link else ""
-
 
 HRM_BASE_URL = _base_url("HRM", "/api/v1/external")
 SCM_BASE_URL = _base_url("SCM", "/v1/scm")
@@ -116,9 +113,9 @@ def _outgoing(prefix: str, base_url: str, default_mode: str = "apikey") -> dict:
 
 
 OUTGOING_AUTH = {
-    "HRM": _outgoing("HRM", HRM_BASE_URL),
-    "SCM": _outgoing("SCM", SCM_BASE_URL),
-    "FINANCE": _outgoing("FINANCE", FINANCE_BASE_URL),
+    "HRM": _outgoing("HRM", HRM_BASE_URL, "oauth"),
+    "SCM": _outgoing("SCM", SCM_BASE_URL, "bearer"),
+    "FINANCE": _outgoing("FINANCE", FINANCE_BASE_URL, "oauth"),
 }
 
 # Dipertahankan agar kode/tes lama yang membaca OUTGOING_API_KEYS tetap jalan

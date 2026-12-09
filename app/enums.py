@@ -46,6 +46,9 @@ class SourceModule(str, Enum):
 class SyncStatus(str, Enum):
     SYNCED = "SYNCED"    # Semua data sudah terkirim ke modul lain
     PENDING = "PENDING"  # Ada pengiriman yang gagal, perlu dicoba ulang
+    PENDING_APPROVAL = "PENDING_APPROVAL"  # menunggu keputusan approval Keuangan (202)
+    APPROVED = "APPROVED"                  # approval Keuangan disetujui
+    REJECTED = "REJECTED"                  # approval Keuangan ditolak
 
 
 class ComplaintCategory(str, Enum):

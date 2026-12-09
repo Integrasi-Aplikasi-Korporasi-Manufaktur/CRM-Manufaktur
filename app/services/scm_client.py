@@ -204,5 +204,6 @@ def get_quality_complaint(reference_id: str) -> dict | None:
     return {
         "quality_complaint_id": reference_id,
         "status": str(_first(raw, "status", "state") or "").upper(),
+        "decision": str(_first(raw, "decision") or "").upper() or None,
         "note": _first(raw, "note", "notes", "resolution_note", "resolution"),
     }

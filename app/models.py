@@ -231,6 +231,8 @@ class SalesOrder(TimestampMixin, Base):
     # memotongnya dari piutang saat invoice terbit.
     advance_amount: Mapped[int] = mapped_column(Integer, default=0)
     advance_reference: Mapped[str | None] = mapped_column(String(50))  # id DP di Keuangan
+    finance_approval_id: Mapped[str | None] = mapped_column(String(50))
+    advance_refund_requested_on: Mapped[date | None] = mapped_column(Date)
     advance_received_at: Mapped[datetime | None] = mapped_column(DateTime)
     # DP wajib untuk pelanggan baru atau pesanan > DP_THRESHOLD_AMOUNT
     dp_required: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
@@ -338,6 +340,9 @@ class Complaint(TimestampMixin, Base):
     decision: Mapped[str | None] = mapped_column(String(30))
     credit_amount: Mapped[int | None] = mapped_column(Integer)
     credit_note_id: Mapped[str | None] = mapped_column(String(50))  # id credit note di Keuangan
+    finance_approval_id: Mapped[str | None] = mapped_column(String(50))
+    sync_status: Mapped[SyncStatus] = mapped_column(_enum(SyncStatus), default=SyncStatus.SYNCED)
+    sync_error: Mapped[str | None] = mapped_column(Text)
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime)
 
     sales_order: Mapped["SalesOrder"] = relationship(back_populates="complaints")

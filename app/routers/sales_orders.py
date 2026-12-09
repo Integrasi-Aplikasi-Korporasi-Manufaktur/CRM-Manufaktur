@@ -246,6 +246,11 @@ def _send_advance(order: SalesOrder) -> str | None:
         )
     except ExternalServiceError as exc:
         return f"Pencatatan DP ke Keuangan gagal: {exc.upstream_code or exc.reason}"
+    if result.get("pending_approval"):
+        order.finance_approval_id = str(result["approval_id"])
+        order.sync_status = SyncStatus.PENDING_APPROVAL
+        order.sync_error = f"Menunggu approval Keuangan #{result['approval_id']}"
+        return None
     ref = result.get("advance_id") or result.get("id")
     if not ref:
         return "Pencatatan DP: respons Keuangan tidak berisi id DP"
@@ -331,6 +336,11 @@ def _send_invoice(order: SalesOrder) -> str | None:
         if exc.upstream_status and 400 <= exc.upstream_status < 500:
             order.invoice_date = None  # ditolak tegas: tidak ada invoice, percobaan berikutnya mulai dari awal
         return f"Pembuatan invoice ke Keuangan gagal: {exc.upstream_code or exc.reason}"
+    if result.get("pending_approval"):
+        order.finance_approval_id = str(result["approval_id"])
+        order.sync_status = SyncStatus.PENDING_APPROVAL
+        order.sync_error = f"Menunggu approval Keuangan #{result['approval_id']}"
+        return None
     invoice_id = result.get("invoice_id") or result.get("id")
     invoice_no = result.get("invoice_no")
     if not (invoice_id or invoice_no):
@@ -615,9 +625,13 @@ def cancel_sales_order(order_id: int, db: Session = Depends(get_db)):
         )
     note = "Dibatalkan CRM pada tahap aman (tanpa DP, tanpa invoice, tanpa produksi)"
     if order.advance_reference:
+        if order.advance_refund_requested_on is None:
+            order.advance_refund_requested_on = local_date()
+            db.commit()  # kunci tanggal dulu: retry lintas hari mengirim payload identik
         try:
-            finance_client.refund_customer_advance(
-                {"order_number": order.order_number, "refunded_on": local_date().isoformat()},
+            refund = finance_client.refund_customer_advance(
+                {"order_number": order.order_number,
+                 "refunded_on": order.advance_refund_requested_on.isoformat()},
                 request_id=f"customer-advance-refund:{order.order_number}",
             )
         except ExternalServiceError as exc:
@@ -627,6 +641,13 @@ def cancel_sales_order(order_id: int, db: Session = Depends(get_db)):
                         "message": f"Refund DP ke Keuangan gagal ({exc.upstream_code or exc.reason}); "
                                    "status pesanan tidak diubah"},
             ) from exc
+        if refund.get("pending_approval"):
+            order.finance_approval_id = str(refund["approval_id"])
+            order.sync_status = SyncStatus.PENDING_APPROVAL
+            order.sync_error = f"Menunggu approval Keuangan #{refund['approval_id']}"
+            db.commit()
+            db.refresh(order)
+            return _to_out(order, SalesOrderDetail, hrm_client.get_sales_name_map())
         note = "Dibatalkan CRM setelah DP direfund Keuangan"
     _record_status(order, S.CANCELLED, SourceModule.CRM, note)
     db.commit()
@@ -637,7 +658,7 @@ def cancel_sales_order(order_id: int, db: Session = Depends(get_db)):
 def retry_sync(order_id: int, db: Session = Depends(get_db)):
     """Kirim ulang pesanan ke SCM / invoice ke Keuangan yang sebelumnya gagal."""
     order = get_order_or_404(db, order_id)
-    if order.sync_status != SyncStatus.PENDING:
+    if order.sync_status not in (SyncStatus.PENDING, SyncStatus.PENDING_APPROVAL):
         raise HTTPException(status_code=400, detail="Pesanan sudah tersinkron, tidak ada yang perlu dikirim ulang")
 
     errors = []
@@ -705,7 +726,7 @@ def record_advance(order_id: int, payload: AdvanceCreate, db: Session = Depends(
     error = _send_advance(order)
     if error:
         errors.append(error)
-    elif _needs_production_request(order):  # DP sudah ada -> lanjut ke produksi
+    elif order.sync_status != SyncStatus.PENDING_APPROVAL and _needs_production_request(order):  # DP sudah ada -> lanjut ke produksi
         error = _send_production_request(order)
         if error:
             errors.append(error)
