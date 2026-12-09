@@ -186,6 +186,9 @@ export const LABELS = {
   sync: {
     SYNCED: ["Tersinkron", "ok"],
     PENDING: ["Belum sinkron", "warn"],
+    PENDING_APPROVAL: ["Menunggu approval Keuangan", "warn"],
+    APPROVED: ["Disetujui Keuangan", "ok"],
+    REJECTED: ["Ditolak Keuangan", "danger"],
   },
   customerType: {
     B2B: ["B2B", "indigo"],
