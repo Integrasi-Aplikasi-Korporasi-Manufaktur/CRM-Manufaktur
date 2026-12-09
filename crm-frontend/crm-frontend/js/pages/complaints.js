@@ -86,9 +86,11 @@ export async function renderComplaints(container) {
   function allActions(c) {
     const buttons = [actions(c)].filter(Boolean);
     if (c.decision === "POTONGAN_HARGA" && !c.credit_note_id) {
-      buttons.push(`<button class="btn btn-primary btn-sm" data-credit="${c.id}">Kirim ulang credit note</button>`);
+      buttons.push(c.sync_status === "PENDING_APPROVAL"
+        ? `<button class="btn btn-secondary btn-sm" disabled>Menunggu approval credit note</button>`
+        : `<button class="btn btn-primary btn-sm" data-credit="${c.id}">Kirim ulang credit note</button>`);
     }
-    if (!c.credit_note_id && (!c.forwarded_to_scm || c.scm_decision)) {
+    if (!c.credit_note_id && (!c.forwarded_to_scm || c.scm_decision) && c.sync_status !== "PENDING_APPROVAL") {
       buttons.push(`<button class="btn btn-secondary btn-sm" data-decision="${c.id}">Keputusan</button>`);
     }
     return buttons.join("");
@@ -235,6 +237,7 @@ export async function renderComplaints(container) {
         if (v.note) body.note = v.note;
         const result = await api.patch(`/complaints/${c.id}/decision`, body);
         if (result.credit_note_error) toast("Keputusan tersimpan, tetapi credit note belum terkirim ke Keuangan", "warn");
+        else if (result.sync_status === "PENDING_APPROVAL") toast("Keputusan tersimpan. Credit note menunggu approval Keuangan", "warn");
         else toast(v.decision === "POTONGAN_HARGA" ? "Credit note diterbitkan di Keuangan" : "Keputusan disimpan");
         load();
       },
@@ -243,7 +246,8 @@ export async function renderComplaints(container) {
 
   on(tickets, "[data-credit]", async (btn) => {
     btn.disabled = true;
-    await runAction(() => api.post(`/complaints/${btn.dataset.credit}/credit-note`), "Credit note diterbitkan di Keuangan");
+    const result = await runAction(() => api.post(`/complaints/${btn.dataset.credit}/credit-note`));
+    if (result?.sync_status === "PENDING_APPROVAL") toast("Credit note menunggu approval Keuangan", "warn");
     load();
   });
 

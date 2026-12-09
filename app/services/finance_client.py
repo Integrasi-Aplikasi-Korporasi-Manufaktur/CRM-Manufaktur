@@ -43,6 +43,11 @@ def _first(raw: dict, *keys):
             return value
     return None
 
+def _pending_approval(raw: dict) -> int | None:
+    if str(raw.get("status") or "").upper() == "PENDING" and raw.get("approval_id") is not None:
+        return int(raw["approval_id"])
+    return None
+
 
 # ---------------------------------------------------------------------------
 # Cek kredit
@@ -145,6 +150,8 @@ def create_invoice(payload: dict, request_id: str) -> dict:
         "status": raw.get("status"),
         "advance_applied_minor": raw.get("advance_applied_minor"),
         "receivable_minor": raw.get("receivable_minor"),
+        "pending_approval": _pending_approval(raw) is not None,
+        "approval_id": _pending_approval(raw),
     }
 
 
@@ -167,7 +174,9 @@ def create_customer_advance(payload: dict, request_id: str) -> dict:
         return {"advance_id": f"ADV-{payload['order_number']}"}
     raw = post_json("FINANCE", FINANCE_BASE_URL, "/customer-advances", _advance_payload(payload), request_id)
     ref = _first(raw, "advance_id", "customer_advance_id", "id")
-    return {"advance_id": str(ref) if ref is not None else None}
+    return {"advance_id": str(ref) if ref is not None else None,
+            "pending_approval": _pending_approval(raw) is not None,
+            "approval_id": _pending_approval(raw)}
 
 
 def refund_customer_advance(payload: dict, request_id: str) -> dict:
@@ -181,7 +190,9 @@ def refund_customer_advance(payload: dict, request_id: str) -> dict:
         {"sales_order_id": payload["order_number"], "refunded_on": payload["refunded_on"]}, request_id,
     )
     return {"advance_id": raw.get("advance_id"), "status": raw.get("status"),
-            "amount_minor": raw.get("amount_minor")}
+            "amount_minor": raw.get("amount_minor"),
+            "pending_approval": _pending_approval(raw) is not None,
+            "approval_id": _pending_approval(raw)}
 
 
 # ---------------------------------------------------------------------------
@@ -209,7 +220,9 @@ def create_credit_note(payload: dict, request_id: str) -> dict:
     raw = post_json("FINANCE", FINANCE_BASE_URL, "/credit-notes", _credit_note_payload(payload), request_id)
     ref = _first(raw, "credit_note_id", "credit_note_no", "id")
     return {"credit_note_id": str(ref) if ref is not None else None,
-            "total_minor": raw.get("total_minor"), "receivable_minor": raw.get("receivable_minor")}
+            "total_minor": raw.get("total_minor"), "receivable_minor": raw.get("receivable_minor"),
+            "pending_approval": _pending_approval(raw) is not None,
+            "approval_id": _pending_approval(raw)}
 
 
 # ---------------------------------------------------------------------------

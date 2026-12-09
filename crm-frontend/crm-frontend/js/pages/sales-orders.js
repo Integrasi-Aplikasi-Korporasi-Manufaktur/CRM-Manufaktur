@@ -53,7 +53,7 @@ export async function renderSalesOrders(container) {
     const totalVal = list.filter((o) => o.status !== "CANCELLED").reduce((s, o) => s + (o.total_amount || 0), 0);
     const active = list.filter((o) => !["COMPLETED", "CANCELLED"].includes(o.status)).length;
     const completed = list.filter((o) => o.status === "COMPLETED").length;
-    const pendingSync = list.filter((o) => o.sync_status === "PENDING").length;
+    const pendingSync = list.filter((o) => ["PENDING", "PENDING_APPROVAL"].includes(o.sync_status)).length;
 
     kpiRow.innerHTML = `
       ${kpiCard({ title: "Total Pesanan", value: list.length, note: `${completed} selesai lunas`, iconName: "orders", tone: "teal" })}
@@ -188,6 +188,12 @@ export async function renderSalesOrderDetail(container, id) {
           </div>
         </div>
         <button class="btn btn-primary shrink-0" id="retry">${icon("refresh", "w-4 h-4")} Kirim ulang</button>
+      </div>` : ""}
+
+    ${o.sync_status === "PENDING_APPROVAL" ? `
+      <div class="mb-6 rounded-2xl border border-amber-300 bg-amber-50 p-4 md:p-5 shadow-sm">
+        <p class="font-display font-bold text-amber-900">Menunggu approval Keuangan</p>
+        <p class="text-sm text-amber-800 mt-0.5">${esc(o.sync_error || "Permintaan sedang menunggu keputusan approval di Keuangan. Halaman ini diperbarui otomatis setelah diputuskan.")}</p>
       </div>` : ""}
 
     ${o.dp_pending && o.status === "CONFIRMED" ? `
@@ -346,8 +352,9 @@ export async function renderSalesOrderDetail(container, id) {
       onSubmit: async (v) => {
         if (!v.amount || v.amount < 1) throw new Error("Isi nilai DP");
         const result = await api.post(`/sales-orders/${id}/advance`, { amount: v.amount });
-        toast(result.sync_status === "PENDING" ? "DP tersimpan, tetapi belum terkirim ke Keuangan" : "DP dicatat di Keuangan",
-          result.sync_status === "PENDING" ? "warn" : "ok");
+        toast(result.sync_status === "PENDING_APPROVAL" || result.pending_approval ? "DP menunggu approval Keuangan"
+          : result.sync_status === "PENDING" ? "DP tersimpan, tetapi belum terkirim ke Keuangan" : "DP dicatat di Keuangan",
+          result.sync_status === "PENDING_APPROVAL" || result.pending_approval || result.sync_status === "PENDING" ? "warn" : "ok");
         reload();
       },
     });
@@ -425,8 +432,9 @@ export async function renderSalesOrderDetail(container, id) {
         const result = await api.patch(`/sales-orders/${id}/status`, { status, note: v.note },
           { "X-API-Key": keys[module] });
         if (status === "SHIPPED") {
-          toast(result.invoice_id ? `Dikirim. Invoice ${result.invoice_id} terbit otomatis`
-            : "Dikirim, tetapi invoice belum terbit. Gunakan Kirim ulang", result.invoice_id ? "ok" : "warn");
+          toast(result.sync_status === "PENDING_APPROVAL" ? "Dikirim. Invoice menunggu approval Keuangan"
+            : result.invoice_id ? `Dikirim. Invoice ${result.invoice_id} terbit otomatis`
+            : "Dikirim, tetapi invoice belum terbit. Gunakan Kirim ulang", result.invoice_id && result.sync_status !== "PENDING_APPROVAL" ? "ok" : "warn");
         } else {
           toast(`Status diubah ke ${label("order", status)}`);
         }

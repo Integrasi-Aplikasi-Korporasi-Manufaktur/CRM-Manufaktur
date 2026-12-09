@@ -14,7 +14,7 @@ from app.database import Base, engine
 from app import errors
 from app.instance import ensure_instance_token
 from app.migrate import ensure_columns, utc_normalize
-from app.routers import complaints, customers, leads, manpower, oauth, quotations, reports, sales_orders
+from app.routers import approvals, complaints, customers, leads, manpower, oauth, quotations, reports, sales_orders
 
 API_PREFIX = "/v1"
 
@@ -76,3 +76,4 @@ app.include_router(oauth.router)
 # Alamat di luar /v1 yang ditulis kelompok lain di kontraknya
 app.include_router(sales_orders.compat_router)
 app.include_router(customers.compat_router)
+app.include_router(approvals.router)

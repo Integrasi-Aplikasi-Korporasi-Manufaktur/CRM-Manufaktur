@@ -101,3 +101,4 @@ class ComplaintOut(BaseModel):
     forward_error: str | None = None
     # Hanya muncul jika credit note ke Keuangan barusan gagal
     credit_note_error: str | None = None
+    sync_status: str | None = None
