@@ -756,6 +756,24 @@ def main():
         check("Bentuk kolom HRM juga diterima, bisa pakai kode CRM", r.json()["hrm_status"] == "REJECTED", r)
         check("Body tanpa status ditolak (400)", c.patch(url_m, json={}, headers=HRM).status_code == 400)
 
+    with TestClient(app) as c:
+        section("23. Nomor dokumen unik (aman walau database direset)")
+        import re
+        from app.database import SessionLocal
+        from app.models import Complaint, ManpowerRequest, SalesOrder
+        pat = {"SO": r"^SO-\d{6}-([A-Z2-9]{6})-\d{4}$", "CMP": r"^CMP-\d{6}-([A-Z2-9]{6})-\d{4}$",
+               "MR-CRM": r"^MR-CRM-\d{6}-([A-Z2-9]{6})-\d{4}$"}
+        with SessionLocal() as db:
+            orders = [o.order_number for o in db.query(SalesOrder).all()]
+            complaints = [x.complaint_number for x in db.query(Complaint).all()]
+            requests = [x.request_code for x in db.query(ManpowerRequest).all()]
+        check("Semua nomor pesanan berformat SO-BULAN-TOKEN-NOMOR dan tidak ada yang kembar",
+              orders and all(re.match(pat["SO"], n) for n in orders) and len(set(orders)) == len(orders))
+        check("Nomor komplain berformat CMP-BULAN-TOKEN-NOMOR", complaints and all(re.match(pat["CMP"], n) for n in complaints))
+        check("Kode permintaan tenaga kerja berformat MR-CRM-BULAN-TOKEN-NOMOR", requests and all(re.match(pat["MR-CRM"], n) for n in requests))
+        tokens = {re.match(pat[k], n).group(1) for k, vals in (("SO", orders), ("CMP", complaints), ("MR-CRM", requests)) for n in vals}
+        check("Semua nomor dokumen memakai satu token instance yang sama", len(tokens) == 1)
+
     engine.dispose()
     if TEST_DB.exists():
         TEST_DB.unlink()
