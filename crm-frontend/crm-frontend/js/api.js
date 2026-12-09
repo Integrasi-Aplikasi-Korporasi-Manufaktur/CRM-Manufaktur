@@ -23,8 +23,12 @@ function errorMessage(data, status) {
   return `Permintaan gagal (HTTP ${status})`;
 }
 
-async function request(method, path, { body, params, headers } = {}) {
-  const url = new URL(getApiBase() + path);
+export function getApiRoot() {
+  return getApiBase().replace(/\/v1$/, "");
+}
+
+async function request(method, path, { body, params, headers, fromRoot = false } = {}) {
+  const url = new URL((fromRoot ? getApiRoot() : getApiBase()) + path);
   if (params) {
     for (const [key, value] of Object.entries(params)) {
       if (value !== undefined && value !== null && value !== "") url.searchParams.set(key, value);
@@ -58,14 +62,14 @@ async function request(method, path, { body, params, headers } = {}) {
 export const api = {
   get: (path, params) => request("GET", path, { params }),
   post: (path, body, headers) => request("POST", path, { body, headers }),
+  postRoot: (path, body, headers) => request("POST", path, { body, headers, fromRoot: true }),
   put: (path, body) => request("PUT", path, { body }),
   patch: (path, body, headers) => request("PATCH", path, { body, headers }),
   del: (path) => request("DELETE", path),
 };
 
 export async function checkHealth() {
-  const root = getApiBase().replace(/\/v1$/, "");
-  const response = await fetch(`${root}/health`, { headers: { "ngrok-skip-browser-warning": "true" } });
+  const response = await fetch(`${getApiRoot()}/health`, { headers: { "ngrok-skip-browser-warning": "true" } });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return response.json();
 }

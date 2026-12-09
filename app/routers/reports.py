@@ -79,7 +79,10 @@ def dashboard_summary(
     names = hrm_client.get_sales_name_map()
 
     orders = db.query(SalesOrder).all()
-    confirmed = [o for o in orders if o.status != SalesOrderStatus.DRAFT and in_range(o.confirmed_at)]
+    confirmed = [
+        o for o in orders
+        if o.status not in {SalesOrderStatus.DRAFT, SalesOrderStatus.CANCELLED} and in_range(o.confirmed_at)
+    ]
     paid = [o for o in orders if o.status == SalesOrderStatus.COMPLETED and in_range(o.completed_at)]
     created = [o for o in orders if in_range(o.created_at)]
 
@@ -297,7 +300,7 @@ def sales_workload(db: Session = Depends(get_db)):
         ):
             add(q.sales_id, q.customer.name, "pending_quotations")
     for order in orders:
-        if order.status != SalesOrderStatus.COMPLETED:
+        if order.status not in {SalesOrderStatus.COMPLETED, SalesOrderStatus.CANCELLED}:
             add(order.sales_id, order.customer.name, "open_orders")
 
     rows = [

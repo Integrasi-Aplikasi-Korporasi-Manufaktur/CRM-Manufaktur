@@ -857,6 +857,7 @@ def invoice_payment_callback(
         raise HTTPException(status_code=409, detail="sales_order_id tidak cocok dengan invoice ini")
     if caller_is_unauthenticated(request) and (
         payload.sales_order_id != order.order_number
+        or not idempotency_key
         or not (
             idempotency_key == f"invoice:{order.order_number}"
             or idempotency_key.startswith(f"invoice:{order.order_number}:")

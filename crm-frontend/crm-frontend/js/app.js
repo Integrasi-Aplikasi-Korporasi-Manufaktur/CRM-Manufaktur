@@ -1,6 +1,6 @@
 // Router sederhana berbasis hash: #/halaman/id?parameter
-import { checkHealth } from "./api.js";
-import { errorBlock, loadingBlock } from "./ui.js";
+import { checkHealth, getApiRoot } from "./api.js";
+import { errorBlock, icon, loadingBlock } from "./ui.js";
 import { renderDashboard } from "./pages/dashboard.js";
 import { renderCustomers, renderCustomerDetail } from "./pages/customers.js";
 import { renderLeads } from "./pages/leads.js";
@@ -11,6 +11,30 @@ import { renderManpower } from "./pages/manpower.js";
 import { renderSettings } from "./pages/settings.js";
 
 const app = document.getElementById("app");
+const sidebar = document.getElementById("sidebar");
+const backdrop = document.getElementById("nav-backdrop");
+const topbarTitle = document.getElementById("topbar-title");
+
+const NAV_TITLES = {
+  dashboard: "Dashboard",
+  customers: "Pelanggan",
+  leads: "Lead & Pipeline",
+  quotations: "Quotation",
+  "sales-orders": "Sales Order",
+  complaints: "Komplain",
+  manpower: "Tenaga Kerja",
+  settings: "Pengaturan",
+};
+
+// Render ikon sidebar dari pustaka SVG bersama
+document.querySelectorAll("[data-icon]").forEach((el) => {
+  el.innerHTML = icon(el.dataset.icon, "w-[1.1rem] h-[1.1rem]");
+});
+
+function setMobileNav(open) {
+  sidebar.classList.toggle("-translate-x-full", !open);
+  backdrop.classList.toggle("hidden", !open);
+}
 
 function resolve(parts) {
   const [page, id, sub] = parts;
@@ -38,10 +62,12 @@ async function route() {
   const [navKey, render] = resolve(path.split("/"));
 
   document.querySelectorAll("[data-nav]").forEach((a) => {
-    a.classList.toggle("active", a.dataset.nav === navKey);
-    a.toggleAttribute("aria-current", a.dataset.nav === navKey);
+    const active = a.dataset.nav === navKey;
+    a.classList.toggle("active", active);
+    a.toggleAttribute("aria-current", active);
   });
-  document.getElementById("nav").classList.add("hidden");
+  topbarTitle.textContent = NAV_TITLES[navKey] || "CRM";
+  setMobileNav(false);
 
   if (!render) {
     app.innerHTML = errorBlock("Halaman tidak ditemukan.", false);
@@ -59,20 +85,40 @@ async function route() {
 
 async function updateHealth() {
   const dot = document.getElementById("health-dot");
+  const ping = document.getElementById("health-ping");
   const text = document.getElementById("health-text");
+  const mode = document.getElementById("health-mode");
+  const pill = document.getElementById("topbar-mode-pill");
+  const docs = document.getElementById("docs-link");
+  if (docs) docs.href = `${getApiRoot()}/docs`;
+
   try {
     const health = await checkHealth();
-    dot.className = "inline-block w-2 h-2 rounded-full bg-[#7CC48A]";
-    text.textContent = health.mock_services ? "Server aktif (mode tiruan)" : "Server aktif";
+    dot.className = "relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-400";
+    ping.classList.remove("hidden");
+    text.textContent = "Server API Aktif";
+    mode.textContent = health.mock_services ? "Mode Tiruan (Latihan)" : "Integrasi Modul Asli";
+    if (pill) {
+      pill.className = health.mock_services
+        ? "hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200"
+        : "hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200";
+      pill.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${health.mock_services ? "bg-amber-500" : "bg-emerald-500"}"></span>${health.mock_services ? "Mode Tiruan" : "Integrasi Asli"}`;
+    }
   } catch {
-    dot.className = "inline-block w-2 h-2 rounded-full bg-[#E57368]";
-    text.textContent = "Server tidak terhubung";
+    dot.className = "relative inline-flex rounded-full h-2.5 w-2.5 bg-rose-500";
+    ping.classList.add("hidden");
+    text.textContent = "Server Terputus";
+    mode.textContent = "Periksa backend port 8000";
+    if (pill) {
+      pill.className = "hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200";
+      pill.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>Offline`;
+    }
   }
 }
 
-document.getElementById("nav-toggle").addEventListener("click", () => {
-  document.getElementById("nav").classList.toggle("hidden");
-});
+document.getElementById("nav-toggle").addEventListener("click", () => setMobileNav(true));
+document.getElementById("nav-close").addEventListener("click", () => setMobileNav(false));
+backdrop.addEventListener("click", () => setMobileNav(false));
 
 window.addEventListener("hashchange", route);
 route();
