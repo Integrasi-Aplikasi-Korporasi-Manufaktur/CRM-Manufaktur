@@ -15,7 +15,7 @@ import httpx
 from app import config
 from app.services.errors import ExternalServiceError
 
-TIMEOUT_SECONDS = 5
+TIMEOUT_SECONDS = 20  # lewat ngrok, balasan mitra kadang lebih dari 5 detik
 
 # {"FINANCE": (token, waktu_kedaluwarsa_epoch)}
 _token_cache: dict[str, tuple[str, float]] = {}
@@ -47,10 +47,11 @@ def _fetch_token(module: str, cfg: dict) -> tuple[str, float]:
         "client_secret": cfg["client_secret"],
     }
     try:
-        response = httpx.post(url, data=form, timeout=TIMEOUT_SECONDS)
+        # JSON dulu: Keuangan dan HRM memakai JSON (HRM menjawab 500 jika dikirimi form)
+        response = httpx.post(url, json=form, timeout=TIMEOUT_SECONDS)
         if response.status_code in (400, 415, 422):
-            # Sebagian kelompok membaca body JSON, bukan form
-            response = httpx.post(url, json=form, timeout=TIMEOUT_SECONDS)
+            # Cadangan untuk server yang hanya membaca form (standar OAuth)
+            response = httpx.post(url, data=form, timeout=TIMEOUT_SECONDS)
     except httpx.HTTPError as exc:
         raise ExternalServiceError(module, f"gagal mengambil token: {exc}") from exc
     if response.status_code >= 400:
