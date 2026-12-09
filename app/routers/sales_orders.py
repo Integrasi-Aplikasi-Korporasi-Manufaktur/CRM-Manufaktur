@@ -53,6 +53,7 @@ from sqlalchemy.orm import Session, object_session
 
 from app import config
 from app.database import get_db
+from app.numbering import unique_number
 from app.enums import QuotationStatus, SalesOrderStatus, SourceModule, SyncStatus
 from app.models import CreditCheck, CustomerAdvance, SalesOrder, SalesOrderItem, SalesOrderStatusHistory
 from app.routers.quotations import get_quotation_or_404
@@ -140,14 +141,8 @@ def resolve_order(db: Session, ref: str) -> SalesOrder:
 
 
 def _generate_order_number(db: Session) -> str:
-    """Format: SO-202611-0001 (nomor urut per bulan)."""
-    prefix = f"SO-{local_date():%Y%m}-"
-    seq = db.query(SalesOrder).filter(SalesOrder.order_number.like(f"{prefix}%")).count() + 1
-    number = f"{prefix}{seq:04d}"
-    while db.query(SalesOrder).filter(SalesOrder.order_number == number).first():
-        seq += 1
-        number = f"{prefix}{seq:04d}"
-    return number
+    """Format: SO-20261209-7K3F (tanggal + kode acak, tidak berulang walau database direset)."""
+    return unique_number(db, SalesOrder, "order_number", "SO")
 
 
 def _record_status(order: SalesOrder, new_status: SalesOrderStatus,

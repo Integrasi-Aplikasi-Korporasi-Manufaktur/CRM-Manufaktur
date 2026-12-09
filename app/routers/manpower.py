@@ -28,6 +28,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.numbering import unique_number
 from app.enums import SourceModule
 from app.models import ManpowerRequest
 from app.schemas.manpower import ManpowerCreate, ManpowerOut, ManpowerStatusCallback
@@ -46,14 +47,8 @@ def _get_or_404(db: Session, request_id: int) -> ManpowerRequest:
 
 
 def _generate_code(db: Session) -> str:
-    """Format: MR-CRM-202611-0001 (nomor urut per bulan)."""
-    prefix = f"MR-CRM-{local_date():%Y%m}-"
-    seq = db.query(ManpowerRequest).filter(ManpowerRequest.request_code.like(f"{prefix}%")).count() + 1
-    code = f"{prefix}{seq:04d}"
-    while db.query(ManpowerRequest).filter(ManpowerRequest.request_code == code).first():
-        seq += 1
-        code = f"{prefix}{seq:04d}"
-    return code
+    """Format: MR-CRM-20261209-7K3F (tanggal + kode acak, tidak berulang walau database direset)."""
+    return unique_number(db, ManpowerRequest, "request_code", "MR-CRM")
 
 
 def _to_out(item: ManpowerRequest, send_error: str | None = None) -> ManpowerOut:

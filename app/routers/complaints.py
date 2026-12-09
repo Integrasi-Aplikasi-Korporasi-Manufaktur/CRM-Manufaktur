@@ -35,6 +35,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session, object_session
 
 from app.database import get_db
+from app.numbering import unique_number
 from app.enums import ComplaintCategory, ComplaintDecision, ComplaintPriority, ComplaintStatus, SourceModule
 from app.models import Complaint, CreditNote
 from app.routers.sales_orders import get_order_or_404
@@ -93,14 +94,8 @@ def _record_scm_decision(complaint: Complaint, decision: ComplaintDecision) -> N
 
 
 def _generate_complaint_number(db: Session) -> str:
-    """Format: CMP-202611-0001 (nomor urut per bulan)."""
-    prefix = f"CMP-{local_date():%Y%m}-"
-    seq = db.query(Complaint).filter(Complaint.complaint_number.like(f"{prefix}%")).count() + 1
-    number = f"{prefix}{seq:04d}"
-    while db.query(Complaint).filter(Complaint.complaint_number == number).first():
-        seq += 1
-        number = f"{prefix}{seq:04d}"
-    return number
+    """Format: CMP-20261209-7K3F (tanggal + kode acak, tidak berulang walau database direset)."""
+    return unique_number(db, Complaint, "complaint_number", "CMP")
 
 
 def _to_out(complaint: Complaint, forward_error: str | None = None,

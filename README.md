@@ -104,6 +104,7 @@ Callback komplain SCM hanya di `/v1/crm/complaints/{nomor}/status`.
 ## Aturan bisnis
 - **DP wajib 30%** dari total sebelum PPN (`DP_PERCENT`) sebelum produksi untuk pelanggan baru
   (belum punya pesanan lunas) atau pesanan > Rp50.000.000. Nominal dihitung CRM.
+- **Nomor dokumen unik**: pesanan `SO-20261209-7K3F`, komplain `CMP-...`, permintaan tenaga kerja `MR-CRM-...` (tanggal + kode acak). Nomor tidak berulang walau database CRM direset, jadi tidak bentrok dengan data lama di Keuangan dan SCM. Nomor lama (`SO-202612-0001`) tetap terbaca.
 - **Diskon** tidak diisi manual. Dihitung Keuangan saat quotation disimpan (lihat bagian endpoint diskon di bawah).
 - **Cek kredit dua kali**: saat konfirmasi (ditolak: `422 CREDIT_LIMIT_EXCEEDED`, tetap DRAFT) dan sebelum invoice (ditolak: invoice ditahan, `PENDING`).
 - **Komplain kualitas** wajib `lot_no`. Keputusan datang dari SCM; CRM hanya menerbitkan credit note
