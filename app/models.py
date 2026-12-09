@@ -420,3 +420,17 @@ class CreditNote(Base):
     total_amount: Mapped[int | None] = mapped_column(Integer)  # setelah PPN, dari Keuangan
     issued_on: Mapped[date] = mapped_column(Date)
     finance_credit_note_id: Mapped[str] = mapped_column(String(50))
+
+
+class AppSetting(Base):
+    """Pengaturan instance yang bertahan selama database hidup.
+
+    Dipakai untuk token instance pada nomor dokumen: reset database menghasilkan token
+    baru sehingga ID lintas divisi tidak dipakai ulang.
+    """
+
+    __tablename__ = "app_settings"
+
+    key: Mapped[str] = mapped_column(String(50), primary_key=True)
+    value: Mapped[str] = mapped_column(String(100), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
