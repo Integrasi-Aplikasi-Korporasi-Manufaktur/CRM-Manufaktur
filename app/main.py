@@ -12,6 +12,7 @@ from app import models  # noqa: F401  (memastikan semua tabel terdaftar)
 from app.config import FRONTEND_ORIGIN_REGEX, FRONTEND_ORIGINS, USE_MOCK_SERVICES
 from app.database import Base, engine
 from app import errors
+from app.instance import ensure_instance_token
 from app.migrate import ensure_columns, utc_normalize
 from app.routers import complaints, customers, leads, manpower, oauth, quotations, reports, sales_orders
 
@@ -24,6 +25,7 @@ async def lifespan(_app: FastAPI):
     Base.metadata.create_all(bind=engine)
     ensure_columns(engine)  # tambah kolom baru jika crm.db lama masih dipakai
     utc_normalize(engine)  # stempel lama berjam lokal -> UTC berzona (idempoten)
+    ensure_instance_token()  # token nomor dokumen; baru dibuat ulang setelah reset database
     yield
 
 

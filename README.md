@@ -146,6 +146,15 @@ yang tidak memakai login, jadi bagikan seperlunya dan matikan setelah selesai.
   `ALLOW_UNAUTH_FINANCE_CALLBACK=true` untuk demo (tanpa baris itu di `.env`, callback ditolak 401). Saat aktif, siapa pun di jaringan yang tahu nomor pesanan bisa
   memalsukan status lunas, jadi pakai hanya untuk demo dan minta Keuangan mengirim token.
 
+## Nomor dokumen dan token instance
+
+Nomor sales order, komplain, dan permintaan tenaga kerja memakai token instance 6 karakter:
+`SO-202612-ABCDEF-0001`, `CMP-202612-ABCDEF-0001`, `MR-CRM-202612-ABCDEF-0001`.
+Token dibuat otomatis saat database pertama kali diinisialisasi dan disimpan di tabel
+`app_settings`; reset database menghasilkan token baru sehingga ID tidak dipakai ulang oleh
+Keuangan, HRM, atau SCM. Untuk mempertahankan token saat restore backup, isi
+`CRM_INSTANCE_TOKEN=ABCDEF` di `.env`.
+
 ## Status sales order
 
 ```
@@ -217,7 +226,7 @@ sesuai kontrak §4. `app/clock.py` adalah satu-satunya sumber waktu:
 
 - `utcnow()` untuk kolom `created_at`, `updated_at`, `confirmed_at`, `completed_at`, `paid_at`,
   `advance_received_at`, `changed_at`, `checked_at`, `resolved_at`, `closed_at`.
-- `local_date()` untuk nomor dokumen (`SO-YYYYMM-…`, `QUO-…`, `MR-CRM-…`, `CMP-…`),
+- `local_date()` untuk nomor dokumen (`SO-YYYYMM-TOKEN-…`, `QUO-…`, `MR-CRM-YYYYMM-TOKEN-…`, `CMP-YYYYMM-TOKEN-…`),
   tanggal jatuh tempo, dan tanggal kirim, karena operator membaca hari WIB.
 - `utc_day_bounds(day)` untuk filter `date_from`/`date_to`: batas hari mengikuti WIB,
   disimpan sebagai UTC, sehingga pesanan pukul 23:30 WIB tidak jatuh ke hari berikutnya.
