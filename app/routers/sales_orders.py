@@ -658,7 +658,7 @@ def cancel_sales_order(order_id: int, db: Session = Depends(get_db)):
 def retry_sync(order_id: int, db: Session = Depends(get_db)):
     """Kirim ulang pesanan ke SCM / invoice ke Keuangan yang sebelumnya gagal."""
     order = get_order_or_404(db, order_id)
-    if order.sync_status not in (SyncStatus.PENDING, SyncStatus.PENDING_APPROVAL):
+    if order.sync_status not in (SyncStatus.PENDING, SyncStatus.PENDING_APPROVAL, SyncStatus.REJECTED):
         raise HTTPException(status_code=400, detail="Pesanan sudah tersinkron, tidak ada yang perlu dikirim ulang")
 
     errors = []
