@@ -13,9 +13,10 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
+from app.clock import local_date
 from app.database import get_db
-from app.enums import SourceModule, SyncStatus
-from app.models import Complaint, CreditNote, SalesOrder
+from app.enums import SalesOrderStatus, SourceModule, SyncStatus
+from app.models import Complaint, CreditNote, CustomerAdvance, SalesOrder
 from app.security import get_calling_module, replay_idempotent, store_idempotent
 
 router = APIRouter(tags=["Integrasi Keuangan"])
@@ -81,13 +82,35 @@ def _apply_result(kind: str, entity, result: dict, db: Session) -> None:
         receivable = result.get("receivable_minor")
         if receivable is not None:
             entity.outstanding_amount = receivable
+            if result.get("total_minor") is not None:
+                entity.paid_amount = result["total_minor"] - receivable
+        elif result.get("total_minor") is not None:
+            entity.outstanding_amount = result["total_minor"]
         status_map = {"ISSUED": "UNPAID", "PARTIALLY_PAID": "PARTIAL", "PAID": "PAID"}
         if result.get("status"):
             entity.payment_status = status_map.get(str(result["status"]).upper(), entity.payment_status)
+    elif kind == "CUSTOMER_ADVANCE_REFUND" and isinstance(entity, SalesOrder):
+        from app.routers.sales_orders import _record_status
+
+        _record_status(entity, SalesOrderStatus.CANCELLED, SourceModule.CRM,
+                       "Dibatalkan CRM setelah DP direfund Keuangan (approval manual disetujui)")
     elif kind == "CUSTOMER_ADVANCE" and isinstance(entity, SalesOrder):
         ref = result.get("advance_id") or result.get("customer_advance_id") or result.get("id")
         if ref:
             entity.advance_reference = str(ref)
+            if not db.query(CustomerAdvance).filter(
+                CustomerAdvance.sales_order_id == entity.id,
+                CustomerAdvance.finance_advance_id == str(ref),
+            ).first():
+                try:
+                    received_on = date.fromisoformat(str(result["received_on"])[:10])
+                except (KeyError, TypeError, ValueError):
+                    received_on = local_date(entity.advance_received_at)
+                db.add(CustomerAdvance(
+                    sales_order_id=entity.id,
+                    amount=result.get("amount_minor") if result.get("amount_minor") is not None else entity.advance_amount,
+                    received_on=received_on, finance_advance_id=str(ref),
+                ))
     elif kind == "CREDIT_NOTE" and isinstance(entity, Complaint):
         ref = result.get("credit_note_id") or result.get("credit_note_no") or result.get("id")
         if ref:
