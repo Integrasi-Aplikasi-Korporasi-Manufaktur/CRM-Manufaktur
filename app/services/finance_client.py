@@ -239,14 +239,9 @@ def get_aging(as_of: str | None = None) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# Diskon (dihitung Keuangan)
-#
-# USULAN KONTRAK, belum ada di kode Keuangan maupun repo kontrak:
-#   POST {FINANCE_BASE_URL}{FINANCE_DISCOUNT_PATH}
-#   kirim : {"customer_id": "CUST-001", "customer_type": "B2B",
-#            "items": [{"product_id": "OIL-001", "quantity": 100, "unit_price_minor": 45000}]}
-#   balas : {"items": [{"product_id": "OIL-001", "discount_percent": 5}]}
-# FINANCE_DISCOUNT_PATH kosong = fitur Keuangan belum siap, diskon 0%.
+# Diskon (dihitung Keuangan): POST /v1/discounts/calculate — kontrak
+# API-CONTRACT.md §2.18 (proposal-divisi). FINANCE_DISCOUNT_PATH kosong =
+# diskon 0% diam-diam.
 # ---------------------------------------------------------------------------
 # Angka mode mock hanya CONTOH untuk latihan: (jumlah minimal, persen)
 MOCK_DISCOUNT_TIERS: list[tuple[int, int]] = [(500, 10), (100, 5)]
