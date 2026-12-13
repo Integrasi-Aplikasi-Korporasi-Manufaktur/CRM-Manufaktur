@@ -130,6 +130,14 @@ def approval_decision_callback(
         _apply_result(kind, entity, result)
         entity.sync_status = SyncStatus.APPROVED
         entity.sync_error = None
+        if kind == "CUSTOMER_ADVANCE" and isinstance(entity, SalesOrder):
+            # DP disetujui: lanjutkan alur langsung yang tertunda selama 202.
+            from app.routers.sales_orders import _needs_production_request, _send_production_request
+
+            if _needs_production_request(entity):
+                error = _send_production_request(entity)
+                if error:
+                    entity.sync_error = error
     elif status_value == "REJECTED":
         entity.sync_status = SyncStatus.REJECTED
         entity.sync_error = payload.reason
