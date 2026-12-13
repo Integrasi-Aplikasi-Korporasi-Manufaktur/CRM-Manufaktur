@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.enums import SourceModule, SyncStatus
-from app.models import Complaint, SalesOrder
+from app.models import Complaint, CreditNote, SalesOrder
 from app.security import get_calling_module, replay_idempotent, store_idempotent
 
 router = APIRouter(tags=["Integrasi Keuangan"])
@@ -64,7 +64,7 @@ def _find_complaint(db: Session, reference: str | None) -> Complaint:
     raise HTTPException(status_code=404, detail=f"Komplain '{reference}' tidak dikenal CRM")
 
 
-def _apply_result(kind: str, entity, result: dict) -> None:
+def _apply_result(kind: str, entity, result: dict, db: Session) -> None:
     if kind == "INVOICE" and isinstance(entity, SalesOrder):
         invoice_id = result.get("invoice_id") or result.get("id")
         invoice_no = result.get("invoice_no") or result.get("invoice_number")
@@ -92,6 +92,18 @@ def _apply_result(kind: str, entity, result: dict) -> None:
         ref = result.get("credit_note_id") or result.get("credit_note_no") or result.get("id")
         if ref:
             entity.credit_note_id = str(ref)
+        # Samakan dengan alur langsung _send_credit_note: sisa piutang pesanan
+        # turun sebesar credit note, dan baris CreditNote cermin tercatat.
+        order = entity.sales_order
+        if order is not None and result.get("receivable_minor") is not None:
+            order.outstanding_amount = result["receivable_minor"]
+        if ref and order is not None and entity.credit_amount is not None and entity.credit_issued_on is not None:
+            if not db.query(CreditNote).filter(CreditNote.complaint_id == entity.id).first():
+                db.add(CreditNote(
+                    complaint_id=entity.id, amount=entity.credit_amount,
+                    total_amount=result.get("total_minor"), issued_on=entity.credit_issued_on,
+                    finance_credit_note_id=str(ref),
+                ))
 
 
 @router.post("/api/v1/external/approvals/{approval_id}")
@@ -127,7 +139,7 @@ def approval_decision_callback(
 
     entity.finance_approval_id = str(payload.approval_id or approval_id)
     if status_value == "APPROVED":
-        _apply_result(kind, entity, result)
+        _apply_result(kind, entity, result, db)
         entity.sync_status = SyncStatus.APPROVED
         entity.sync_error = None
         if kind == "CUSTOMER_ADVANCE" and isinstance(entity, SalesOrder):
