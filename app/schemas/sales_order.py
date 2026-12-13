@@ -161,6 +161,7 @@ class SalesOrderOut(BaseModel):
     outstanding_amount: int | None
     currency: str = "IDR"
     sync_status: SyncStatus
+    finance_approval_id: str | None = None
     created_at: datetime
     confirmed_at: datetime | None
     completed_at: datetime | None
@@ -170,6 +171,15 @@ class SalesOrderOut(BaseModel):
     @property
     def total_amount_minor(self) -> int:
         return self.total_amount
+
+    @computed_field
+    @property
+    def approval_id(self) -> int | None:
+        """Id antrean approval Keuangan saat sync_status PENDING_APPROVAL."""
+        try:
+            return int(self.finance_approval_id) if self.finance_approval_id else None
+        except ValueError:
+            return None
 
 
 class SalesOrderDetail(SalesOrderOut):
