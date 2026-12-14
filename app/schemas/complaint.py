@@ -50,7 +50,7 @@ class ComplaintDecisionUpdate(BaseModel):
 
 
 class ComplaintStatusCallback(BaseModel):
-    """Dipakai SCM (wajib X-API-Key atau Bearer). Nama status SCM juga diterima."""
+    """Dipakai SCM (wajib Bearer token OAuth). Nama status SCM juga diterima."""
     model_config = ConfigDict(extra="ignore", populate_by_name=True)
 
     decision: ComplaintDecision | None = Field(

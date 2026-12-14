@@ -58,7 +58,7 @@ def ensure_oauth_clients(db: Session) -> None:
 
 
 def issue_token(db: Session, client_id: str, client_secret: str, grant_type: str | None = None) -> dict:
-    if grant_type is not None and grant_type != "client_credentials":
+    if grant_type != "client_credentials":
         raise HTTPException(status_code=400, detail="grant_type harus client_credentials")
     row = db.get(OAuthClient, client_id)
     if row is None or not _verify_secret(client_secret, row.secret_hash):
@@ -97,36 +97,24 @@ def _caller_from_oauth(db: Session, token: str, required_scope: str) -> SourceMo
     return SourceModule(client.module)
 
 
-def _extract_key(x_api_key: str | None, authorization: str | None) -> str | None:
-    if x_api_key:
-        return x_api_key
-    return _bearer_token(authorization)
-
-
 def get_calling_module(
     request: Request,
     db: Session = Depends(get_db),
-    x_api_key: str | None = Header(default=None),
     authorization: str | None = Header(default=None),
 ) -> SourceModule:
     required_scope = "read" if request.method == "GET" else "write"
     token = _bearer_token(authorization)
-    if token:
-        caller = _caller_from_oauth(db, token, required_scope)
-        if caller is not None:
-            return caller
-    key = _extract_key(x_api_key, authorization)
-    if not key:
+    if not token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Header Authorization: Bearer wajib diisi untuk endpoint integrasi",
         )
-    for module_name, expected in config.INCOMING_API_KEYS.items():
-        if expected and secrets.compare_digest(key.encode(), expected.encode()):
-            return SourceModule(module_name)
-    raise HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED, detail="Kunci API tidak valid"
-    )
+    caller = _caller_from_oauth(db, token, required_scope)
+    if caller is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Token tidak valid"
+        )
+    return caller
 
 
 # ---------------------------------------------------------------------------
@@ -162,18 +150,3 @@ def store_idempotent(db: Session, key: str | None, payload: dict, response: dict
         ))
 
 
-def caller_is_unauthenticated(request: Request) -> bool:
-    return not request.headers.get("x-api-key") and not request.headers.get("authorization")
-
-
-def get_payment_callback_caller(
-    request: Request,
-    db: Session = Depends(get_db),
-    x_api_key: str | None = Header(default=None),
-    authorization: str | None = Header(default=None),
-) -> SourceModule:
-    """Khusus callback pembayaran: sama dengan endpoint integrasi lain, kecuali
-    ALLOW_UNAUTH_FINANCE_CALLBACK=true dan request sama sekali tanpa kunci."""
-    if config.ALLOW_UNAUTH_FINANCE_CALLBACK and caller_is_unauthenticated(request):
-        return SourceModule.FINANCE
-    return get_calling_module(request, db, x_api_key, authorization)

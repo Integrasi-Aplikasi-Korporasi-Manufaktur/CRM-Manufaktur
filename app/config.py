@@ -65,24 +65,6 @@ HRM_EMPLOYEES_PATH = os.getenv("HRM_EMPLOYEES_PATH", "/employees")
 HRM_MANPOWER_PATH = os.getenv("HRM_MANPOWER_PATH", "/manpower-requests")
 
 # ---------------------------------------------------------------------------
-# Autentikasi MASUK (modul lain memanggil CRM)
-#
-# Modul lain mengirim kuncinya lewat salah satu header:
-#     X-API-Key: <kunci>            atau      Authorization: Bearer <kunci>
-# CRM menentukan "siapa yang memanggil" dari kunci ini, BUKAN dari isi body.
-# ---------------------------------------------------------------------------
-def _dev_default(value: str) -> str:
-    """Kunci contoh hanya berlaku di mode mock. Di integrasi asli kunci WAJIB diisi di .env."""
-    return value if USE_MOCK_SERVICES else ""
-
-
-INCOMING_API_KEYS = {
-    "SCM": os.getenv("CRM_KEY_FOR_SCM") or _dev_default("scm-dev-key"),
-    "FINANCE": os.getenv("CRM_KEY_FOR_FINANCE") or _dev_default("finance-dev-key"),
-    "HRM": os.getenv("CRM_KEY_FOR_HRM") or _dev_default("hrm-dev-key"),
-}
-
-# ---------------------------------------------------------------------------
 # Autentikasi KELUAR (CRM memanggil modul lain): semua mitra OAuth 2.0
 # client credentials — tukar CLIENT_ID + CLIENT_SECRET di TOKEN_URL menjadi
 # Bearer token, lalu dipakai otomatis (cache sampai expires_in, ulang saat 401).
@@ -111,15 +93,6 @@ OUTGOING_AUTH = {
     "SCM": _outgoing("SCM", SCM_BASE_URL, "crm_kel7"),
     "FINANCE": _outgoing("FINANCE", FINANCE_BASE_URL, "crm-kel7"),
 }
-
-# ---------------------------------------------------------------------------
-# Callback pembayaran dari Keuangan
-# Kode Keuangan saat ini mengirim callback TANPA header Authorization. Bawaan CRM tetap
-# menolaknya (401). Untuk demo di jaringan sendiri, set true agar HANYA alamat callback
-# pembayaran yang boleh tanpa kunci (dengan syarat nomor invoice, sales_order_id, dan
-# Idempotency-Key harus cocok). Matikan lagi setelah Keuangan mengirim token.
-# ---------------------------------------------------------------------------
-ALLOW_UNAUTH_FINANCE_CALLBACK = os.getenv("ALLOW_UNAUTH_FINANCE_CALLBACK", "false").lower() == "true"
 
 # ---------------------------------------------------------------------------
 # Client OAuth yang diterbitkan CRM (POST /oauth/token). Secret plaintext

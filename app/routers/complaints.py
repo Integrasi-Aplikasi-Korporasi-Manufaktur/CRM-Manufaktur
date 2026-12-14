@@ -11,7 +11,7 @@ Endpoint (semua diawali /v1):
                                          POTONGAN_HARGA -> credit note ke Keuangan (POST /credit-notes)
     POST   /complaints/{id}/credit-note  kirim ulang credit note jika sebelumnya gagal
 
-  Dipakai SCM (wajib header X-API-Key):
+  Dipakai SCM (wajib Authorization: Bearer <token OAuth>):
     PATCH  /crm/complaints/{nomor}/status callback status penanganan komplain kualitas (alamat SCM)
                                          (nama status SCM RECEIVED/INVESTIGATING juga diterima)
 

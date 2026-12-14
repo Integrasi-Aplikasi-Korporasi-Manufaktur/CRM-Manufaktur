@@ -24,26 +24,30 @@ os.environ["USE_MOCK_SERVICES"] = "true"
 os.environ["MOCK_FAIL_MODULES"] = ""
 # nilai di bawah dipatok agar hasil tes tidak bergantung pada isi .env di laptop
 os.environ.update({
-    "CRM_KEY_FOR_SCM": "scm-dev-key", "CRM_KEY_FOR_FINANCE": "finance-dev-key", "CRM_KEY_FOR_HRM": "hrm-dev-key",
-    "CRM_OAUTH_HRM_CLIENT_ID": "hrm_kel12", "CRM_OAUTH_HRM_CLIENT_SECRET": "rahasia-hrm-ke-crm",
+    "CRM_OAUTH_CLIENT_SECRET_SCM_KEL8": "rahasia-scm-uji",
+    "CRM_OAUTH_CLIENT_SECRET_KEUANGAN": "rahasia-keu-uji",
+    "CRM_OAUTH_CLIENT_SECRET_HRM_KEL12": "rahasia-hrm-uji",
     "DP_THRESHOLD_AMOUNT": "50000000", "DP_PERCENT": "30", "COMMISSION_RATE_PERCENT": "1.0",
 })
-os.environ["ALLOW_UNAUTH_FINANCE_CALLBACK"] = "false"
 
 from fastapi.testclient import TestClient  # noqa: E402
 
 from app import config  # noqa: E402
-from app.database import engine  # noqa: E402
+from app.database import Base, SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
+from app.security import ensure_oauth_clients, issue_token  # noqa: E402
 from app.services import finance_client, hrm_client, scm_client  # noqa: E402
 
 # angka diskon tiruan dibuat tetap agar total di tes mudah dihitung
 finance_client.MOCK_DISCOUNT_TIERS = []
 finance_client.MOCK_DISCOUNT_BY_PRODUCT = {"AIR-001": 10}
 
-SCM = {"X-API-Key": config.INCOMING_API_KEYS["SCM"]}
-FINANCE = {"X-API-Key": config.INCOMING_API_KEYS["FINANCE"]}
-HRM = {"X-API-Key": config.INCOMING_API_KEYS["HRM"]}
+Base.metadata.create_all(bind=engine)
+with SessionLocal() as _db:
+    ensure_oauth_clients(_db)
+    SCM = {"Authorization": f"Bearer {issue_token(_db, 'scm_kel8', 'rahasia-scm-uji', 'client_credentials')['access_token']}"}
+    FINANCE = {"Authorization": f"Bearer {issue_token(_db, 'keuangan', 'rahasia-keu-uji', 'client_credentials')['access_token']}"}
+    HRM = {"Authorization": f"Bearer {issue_token(_db, 'hrm_kel12', 'rahasia-hrm-uji', 'client_credentials')['access_token']}"}
 
 results = {"ok": 0, "fail": 0}
 
@@ -162,9 +166,9 @@ def main():
         section("4. SCM & Keuangan mengubah status (aturan pemilik)")
         url = f"/v1/sales-orders/{oid}/status"
         r = c.patch(url, json={"status": "IN_PRODUCTION"})
-        check("Tanpa X-API-Key -> 401", r.status_code == 401, r)
-        r = c.patch(url, json={"status": "IN_PRODUCTION"}, headers={"X-API-Key": "salah"})
-        check("API key salah -> 401", r.status_code == 401, r)
+        check("Tanpa token -> 401", r.status_code == 401, r)
+        r = c.patch(url, json={"status": "IN_PRODUCTION"}, headers={"Authorization": "Bearer salah"})
+        check("Token salah -> 401", r.status_code == 401, r)
         r = c.patch(url, json={"status": "IN_PRODUCTION"}, headers=FINANCE)
         check("Keuangan ubah ke IN_PRODUCTION -> 403", r.status_code == 403, r)
         r = c.patch(url, json={"status": "COMPLETED"}, headers=SCM)
@@ -326,7 +330,7 @@ def main():
         check("Konfirmasi pesanan -> CONFIRMED", r.status_code == 200 and r.json()["status"] == "CONFIRMED", r)
         ref = o9["order_number"]
         scm_url = f"/v1/crm/orders/{ref}/status"       # alamat yang ditulis proposal SCM
-        SCM_BEARER = {"Authorization": f"Bearer {config.INCOMING_API_KEYS['SCM']}"}
+        SCM_BEARER = SCM
 
         r = c.get(f"/v1/sales-orders/{ref}")
         check("Pesanan bisa dibuka lewat nomor pesanan (bukan hanya id)", r.status_code == 200 and r.json()["id"] == o9["id"], r)
@@ -640,7 +644,7 @@ def main():
         section("17. Kontrak bersama: DP > 50 juta, error, alamat & akses mitra")
         cust_code = c.get(f"/v1/customers/{customer_id}").json()["code"]
         check("GET /customers/{kode} tanpa /v1 tanpa kunci -> 401", c.get(f"/customers/{cust_code}").status_code == 401)
-        r = c.get(f"/customers/{cust_code}", headers=FINANCE)
+        r = c.get(f"/customers/{cust_code}", headers=HRM)
         check("GET /customers/{kode} tanpa /v1 berisi credit_limit_minor & IDR",
               r.status_code == 200 and r.json()["credit_limit_minor"] == 50_000_000 and r.json()["currency"] == "IDR", r)
         c.put(f"/v1/customers/{customer_id}", json={"credit_limit": 500_000_000})
@@ -659,7 +663,7 @@ def main():
               r.json()["advance_reference"] and r.json()["production_request_id"], r)
         check("GET /sales-orders/{nomor} tanpa /v1 tanpa kunci -> 401",
               c.get(f"/sales-orders/{ob['order_number']}").status_code == 401)
-        r = c.get(f"/sales-orders/{ob['order_number']}", headers={**FINANCE, "X-Request-ID": "uji-123"})
+        r = c.get(f"/sales-orders/{ob['order_number']}", headers={**HRM, "X-Request-ID": "uji-123"})
         check("GET /sales-orders/{nomor} tanpa /v1 (ber-kunci), X-Request-ID diteruskan",
               r.status_code == 200 and r.headers.get("X-Request-ID") == "uji-123", r)
         r = c.get("/v1/customers/9999")
@@ -676,12 +680,13 @@ def main():
         section("18. HRM mengambil komisi: /oauth/token + /v1/sales/komisi")
         url_k = f"/v1/sales/komisi?periode={datetime.now():%Y-%m}"
         check("Tanpa token -> 401", c.get(url_k).status_code == 401)
-        r = c.post("/oauth/token", json={"client_id": "hrm_kel12", "client_secret": "salah"})
+        r = c.post("/oauth/token", json={"client_id": "hrm_kel12", "client_secret": "salah", "grant_type": "client_credentials"})
         check("Secret salah -> 401", r.status_code == 401, r)
-        r = c.post("/oauth/token", json={"client_id": "hrm_kel12", "client_secret": "rahasia-hrm-ke-crm"})
+        check("grant_type kosong -> 400", c.post("/oauth/token", json={"client_id": "hrm_kel12", "client_secret": "rahasia-hrm-uji"}).status_code == 400)
+        r = c.post("/oauth/token", json={"client_id": "hrm_kel12", "client_secret": "rahasia-hrm-uji", "grant_type": "client_credentials"})
         check("HRM mendapat token (body JSON)", r.status_code == 200 and r.json()["access_token"], r)
         bearer = {"Authorization": f"Bearer {r.json()['access_token']}"}
-        r = c.post("/oauth/token", data={"client_id": "hrm_kel12", "client_secret": "rahasia-hrm-ke-crm"})
+        r = c.post("/oauth/token", data={"client_id": "hrm_kel12", "client_secret": "rahasia-hrm-uji", "grant_type": "client_credentials"})
         check("Body form juga diterima", r.status_code == 200, r)
         r = c.get(url_k, headers=bearer)
         items = r.json().get("items", [])
@@ -692,24 +697,20 @@ def main():
         r = c.patch(f"/v1/sales-orders/{ob['id']}/status", json={"status": "IN_PRODUCTION"}, headers=bearer)
         check("Token HRM tidak bisa mengubah status pesanan (403)", r.status_code == 403, r)
 
-        section("19. Callback tanpa token (hanya jika diizinkan di .env)")
+        section("19. Callback pembayaran wajib Bearer token")
         c.patch(f"/v1/sales-orders/{ob['id']}/status", json={"status": "SHIPPED"}, headers=SCM)
         body = c.get(f"/v1/sales-orders/{ob['id']}").json()
         url_cb = f"/api/v1/external/invoices/{body['invoice_number']}/payment-callback"
         payload = {"invoice_no": body["invoice_number"], "sales_order_id": body["order_number"], "status": "PAID",
                    "paid_minor": body["invoice_total"], "outstanding_minor": 0, "currency": "IDR"}
         key = {"Idempotency-Key": f"invoice:{body['order_number']}"}
-        check("Bawaan: tanpa token ditolak (401)", c.post(url_cb, json=payload, headers=key).status_code == 401)
-        config.ALLOW_UNAUTH_FINANCE_CALLBACK = True
-        check("Diizinkan, tapi Idempotency-Key tidak cocok -> 401",
-              c.post(url_cb, json=payload, headers={"Idempotency-Key": "asal"}).status_code == 401)
-        check("Diizinkan, tapi kunci salah tetap 401",
-              c.post(url_cb, json=payload, headers={**key, "X-API-Key": "salah"}).status_code == 401)
+        check("Tanpa token ditolak (401)", c.post(url_cb, json=payload, headers=key).status_code == 401)
+        check("Token salah tetap 401",
+              c.post(url_cb, json=payload, headers={**key, "Authorization": "Bearer salah"}).status_code == 401)
         r = c.patch(f"/v1/sales-orders/{ob['id']}/status", json={"status": "COMPLETED"})
         check("Endpoint lain tetap wajib kunci (401)", r.status_code == 401, r)
-        r = c.post(url_cb, json=payload, headers=key)
-        check("Diizinkan & cocok -> pesanan COMPLETED", r.status_code == 200 and r.json()["status"] == "COMPLETED", r)
-        config.ALLOW_UNAUTH_FINANCE_CALLBACK = False
+        r = c.post(url_cb, json=payload, headers={**key, **FINANCE})
+        check("Bearer token Keuangan -> pesanan COMPLETED", r.status_code == 200 and r.json()["status"] == "COMPLETED", r)
 
     with TestClient(app) as c:
         section("20. Diskon dari Keuangan (angka contoh mode latihan)")

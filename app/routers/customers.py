@@ -242,7 +242,7 @@ def get_customer_for_partner(
     caller: SourceModule = Depends(get_calling_module),
 ):
     """{customer_ref} boleh kode pelanggan (CUST-001, yang dikirim CRM ke Keuangan) atau id angka.
-    Alamat tanpa /v1 milik kontrak mitra: wajib kunci modul (401 tanpa kunci)."""
+    Alamat tanpa /v1 milik kontrak mitra: wajib Bearer token OAuth (401 tanpa token)."""
     customer = db.query(Customer).filter(Customer.code == customer_ref).first()
     if customer is None and customer_ref.isdigit():
         customer = db.get(Customer, int(customer_ref))

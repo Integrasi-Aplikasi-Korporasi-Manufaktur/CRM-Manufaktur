@@ -1,11 +1,9 @@
 """Fungsi bantu untuk memanggil API modul lain.
 
-Autentikasi keluar mengikuti mode tiap modul (lihat app/config.py):
-    apikey -> X-API-Key
-    bearer -> Authorization: Bearer <kunci tetap>
-    oauth  -> Authorization: Bearer <token dari POST /oauth/token>
-              (OAuth 2.0 client credentials; token disimpan sampai kedaluwarsa
-               dan diminta ulang otomatis jika modul lain menjawab 401)
+Autentikasi keluar seragam OAuth 2.0 client credentials (lihat app/config.py):
+    Authorization: Bearer <token dari POST /oauth/token>
+    (token disimpan sampai kedaluwarsa dan diminta ulang otomatis jika
+     modul lain menjawab 401)
 """
 import time
 import uuid

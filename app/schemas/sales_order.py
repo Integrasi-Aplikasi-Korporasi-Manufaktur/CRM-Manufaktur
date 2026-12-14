@@ -41,7 +41,7 @@ class AdvanceCreate(BaseModel):
 
 
 class SalesOrderStatusUpdate(BaseModel):
-    """Dipakai SCM dan Keuangan (wajib X-API-Key atau Bearer).
+    """Dipakai SCM dan Keuangan (wajib Bearer token OAuth).
 
     SCM mengirim bentuk seperti di proposalnya:
         {"order_id": "ORD-001", "status": "SHIPPED", "shipped_qty": 100,
