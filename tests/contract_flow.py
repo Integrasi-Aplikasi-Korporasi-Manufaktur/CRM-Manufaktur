@@ -29,20 +29,23 @@ if TEST_DB.exists():
 os.environ.update({
     "DATABASE_URL": f"sqlite:///{TEST_DB}",
     "USE_MOCK_SERVICES": "false",
-    "ALLOW_UNAUTH_FINANCE_CALLBACK": "false",
     # cukup link "ngrok": akhiran /api/v1/external dan /v1 ditambahkan CRM
     "HRM_BASE_URL": "", "FINANCE_BASE_URL": "",
     "HRM_NGROK_URL": "http://hrm.test/", "FINANCE_NGROK_URL": "http://finance.test",
-    "CRM_KEY_FOR_SCM": "kunci-scm-uji", "CRM_KEY_FOR_FINANCE": "kunci-keu-uji", "CRM_KEY_FOR_HRM": "kunci-hrm-uji",
-    "CRM_OAUTH_HRM_CLIENT_SECRET": "rahasia-hrm-ke-crm", "FINANCE_DISCOUNT_PATH": "",
-    "CRM_OAUTH_HRM_CLIENT_ID": "hrm_kel12", "DP_THRESHOLD_AMOUNT": "50000000", "DP_PERCENT": "30",
+    "CRM_OAUTH_CLIENT_SECRET_HRM_KEL12": "rahasia-hrm-ke-crm",
+    "CRM_OAUTH_CLIENT_SECRET_KEUANGAN": "rahasia-keu-ke-crm",
+    "CRM_OAUTH_CLIENT_SECRET_SCM_KEL8": "rahasia-scm-ke-crm",
+    "FINANCE_DISCOUNT_PATH": "",
+    "DP_THRESHOLD_AMOUNT": "50000000", "DP_PERCENT": "30",
     "COMMISSION_RATE_PERCENT": "1.0", "MOCK_FAIL_MODULES": "", "SCM_NGROK_URL": "",
     "HRM_EMPLOYEES_PATH": "/employees", "HRM_MANPOWER_PATH": "/manpower-requests",
     "SCM_BASE_URL": "http://scm.test/v1/scm",
-    "HRM_AUTH_MODE": "oauth", "HRM_CLIENT_ID": "kel7_crm", "HRM_CLIENT_SECRET": "rahasia-hrm",
-    "FINANCE_AUTH_MODE": "oauth", "FINANCE_CLIENT_ID": "crm-kel7", "FINANCE_CLIENT_SECRET": "rahasia-keu",
-    "SCM_AUTH_MODE": "bearer", "SCM_API_KEY": "scm-demo-token",
+    "HRM_CLIENT_ID": "kel7_crm", "HRM_CLIENT_SECRET": "rahasia-hrm",
+    "FINANCE_CLIENT_ID": "crm-kel7", "FINANCE_CLIENT_SECRET": "rahasia-keu",
+    "SCM_CLIENT_ID": "crm_kel7", "SCM_CLIENT_SECRET": "rahasia-scm",
 })
+
+INBOUND_SECRETS = {"hrm_kel12": "rahasia-hrm-ke-crm", "keuangan": "rahasia-keu-ke-crm", "scm_kel8": "rahasia-scm-ke-crm"}
 
 from datetime import date  # noqa: E402
 
@@ -288,6 +291,8 @@ def make_finance():
 # ===========================================================================
 class ScmState:
     fail_production = False
+    valid_token = None
+    token_serial = 0
     production: dict[str, dict] = {}
     complaints: dict[str, dict] = {}
     requests: dict[str, dict] = {}   # Idempotency-Key -> id
@@ -304,9 +309,23 @@ def make_scm():
          "harga_jual": 65000, "finished_stock": 0, "status": "ACTIVE"},
     ]
 
+    @api.post("/oauth/token")
+    async def token(request: Request):
+        try:
+            body = await request.json()
+        except ValueError:
+            return JSONResponse({"error": "invalid"}, status_code=400)
+        if body.get("client_id") != "crm_kel7" or body.get("client_secret") != "rahasia-scm":
+            return JSONResponse({"error": "invalid_client"}, status_code=401)
+        if body.get("grant_type") != "client_credentials":
+            return JSONResponse({"error": "unsupported_grant_type"}, status_code=400)
+        S.token_serial += 1
+        S.valid_token = f"scm-token-{S.token_serial}"
+        return {"access_token": S.valid_token, "token_type": "Bearer", "expires_in": 3600, "scope": "read write"}
+
     def check_auth(request):
         S.calls.append({"path": request.url.path, "headers": {k.lower(): v for k, v in request.headers.items()}})
-        return request.headers.get("authorization") == "Bearer scm-demo-token"
+        return request.headers.get("authorization") == f"Bearer {S.valid_token}"
 
     @api.get("/v1/scm/products")
     async def products(request: Request):
@@ -464,9 +483,15 @@ httpx.get = fake_get  # dipakai kode CRM versi lama (sebelum perbaikan)
 
 FIN = FinanceState
 SCM_STATE = ScmState
-FINANCE_KEY = {"Authorization": f"Bearer {config.INCOMING_API_KEYS['FINANCE']}"}
-SCM_KEY = {"Authorization": f"Bearer {config.INCOMING_API_KEYS['SCM']}"}
-HRM_KEY = {"X-API-Key": config.INCOMING_API_KEYS["HRM"]}
+FINANCE_KEY = SCM_KEY = HRM_KEY = {}
+
+
+def fetch_token(client, client_id):
+    r = client.post("/oauth/token", json={
+        "client_id": client_id, "client_secret": INBOUND_SECRETS[client_id],
+        "grant_type": "client_credentials"})
+    assert r.status_code == 200, (client_id, r.status_code, r.text)
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}
 
 
 def last_call(calls, path_suffix):
@@ -475,6 +500,10 @@ def last_call(calls, path_suffix):
 
 def main():
     with TestClient(app) as c:
+        global FINANCE_KEY, SCM_KEY, HRM_KEY
+        FINANCE_KEY = fetch_token(c, "keuangan")
+        SCM_KEY = fetch_token(c, "scm_kel8")
+        HRM_KEY = fetch_token(c, "hrm_kel12")
         with SessionLocal() as db:
             cust = Customer(code="CUST-T1", name="PT Uji Kontrak", customer_type=CustomerType.B2B,
                             credit_limit=50_000_000, is_active=True)
@@ -498,8 +527,8 @@ def main():
         check("Produk dibaca dari SCM (kode OIL-001, harga_jual -> price, finished_stock -> stock)",
               prod.get("OIL-001", {}).get("price") == 45000 and prod["OIL-001"]["stock"] == 120
               and prod["OIL-001"]["name"] == "Filter Oli" and prod["OIL-001"]["is_active"] is True, r)
-        check("SCM menerima Authorization: Bearer (mode bearer)",
-              last_call(SCM_STATE.calls, "/products")["headers"].get("authorization") == "Bearer scm-demo-token")
+        check("SCM menerima Authorization: Bearer dari /oauth/token SCM (client crm_kel7)",
+              (last_call(SCM_STATE.calls, "/products")["headers"].get("authorization") or "").startswith("Bearer scm-token-"))
         r = c.get("/v1/products/OIL-001")
         check("Detail produk per kode", r.status_code == 200 and r.json()["id"] == "OIL-001", r)
         r = c.get("/v1/products/TIDAK-ADA")
@@ -594,13 +623,12 @@ def main():
         real_headers = {"Idempotency-Key": f"invoice:{ref}", "X-Request-ID": "fin-1"}  # tanpa Authorization
         first = {"invoice_no": f"INV-{ref}", "sales_order_id": ref, "status": "PARTIAL",
                  "paid_minor": 2_000_000, "outstanding_minor": 2_995_000, "currency": "IDR"}
-        check("Bawaan CRM: callback tanpa token ditolak 401", c.post(pay, headers=real_headers, json=first).status_code == 401)
-        config.ALLOW_UNAUTH_FINANCE_CALLBACK = True
-        r = c.post(pay, headers=real_headers, json=first)
-        check("Dengan izin di .env: callback sebagian diterima",
+        check("Callback tanpa token ditolak 401", c.post(pay, headers=real_headers, json=first).status_code == 401)
+        r = c.post(pay, headers={**real_headers, **FINANCE_KEY}, json=first)
+        check("Callback dengan Bearer token OAuth Keuangan diterima",
               r.status_code == 200 and r.json()["payment_status"] == "PARTIAL" and r.json()["paid_amount"] == 2_000_000, r)
         paid = {**first, "status": "PAID", "paid_minor": 2_995_000, "outstanding_minor": 0}
-        paid_headers = {"Idempotency-Key": f"invoice:{ref}:payment:1", "X-Request-ID": "fin-2"}
+        paid_headers = {**FINANCE_KEY, "Idempotency-Key": f"invoice:{ref}:payment:1", "X-Request-ID": "fin-2"}
         r = c.post(pay, headers=paid_headers, json=paid)
         check("Callback PAID -> pesanan COMPLETED, total dibayar 4.995.000",
               r.status_code == 200 and r.json()["status"] == "COMPLETED" and r.json()["paid_amount"] == 4_995_000, r)
@@ -630,7 +658,6 @@ def main():
         r = c.post(pay, headers=paid_headers, json=paid)
         check("Idempotency-Key sama + payload sama -> respons tersimpan, paid_amount tidak bertambah",
               r.status_code == 200 and r.json()["paid_amount"] == paid_body["paid_amount"], r)
-        config.ALLOW_UNAUTH_FINANCE_CALLBACK = False
         FIN.invoices[f"INV-{ref}"]["outstanding"] = 0
         r = c.patch("/v1/sales-orders/%s/status" % ref, headers=FINANCE_KEY, json={"status": "COMPLETED"})
         check("PATCH /v1/sales-orders/{id}/status setelah callback tetap aman", r.status_code == 200, r)
@@ -793,7 +820,7 @@ def main():
         check("Anggaran ditolak -> REJECTED", r.json()["hrm_status"] == "REJECTED", r)
 
         section("11. HRM menarik komisi seperti di kodenya")
-        tok = c.post("/oauth/token", json={"client_id": "hrm_kel12", "client_secret": "rahasia-hrm-ke-crm"})
+        tok = c.post("/oauth/token", json={"client_id": "hrm_kel12", "client_secret": "rahasia-hrm-ke-crm", "grant_type": "client_credentials"})
         r = c.get("/v1/sales/komisi", params={"periode": f"{datetime.now():%Y-%m}"},
                   headers={"Authorization": f"Bearer {tok.json().get('access_token')}"})
         item = next((x for x in r.json().get("items", []) if x["kode_karyawan"] == "EMP-005"), None)

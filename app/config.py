@@ -65,32 +65,9 @@ HRM_EMPLOYEES_PATH = os.getenv("HRM_EMPLOYEES_PATH", "/employees")
 HRM_MANPOWER_PATH = os.getenv("HRM_MANPOWER_PATH", "/manpower-requests")
 
 # ---------------------------------------------------------------------------
-# Autentikasi MASUK (modul lain memanggil CRM)
-#
-# Modul lain mengirim kuncinya lewat salah satu header:
-#     X-API-Key: <kunci>            atau      Authorization: Bearer <kunci>
-# CRM menentukan "siapa yang memanggil" dari kunci ini, BUKAN dari isi body.
-# ---------------------------------------------------------------------------
-def _dev_default(value: str) -> str:
-    """Kunci contoh hanya berlaku di mode mock. Di integrasi asli kunci WAJIB diisi di .env."""
-    return value if USE_MOCK_SERVICES else ""
-
-
-INCOMING_API_KEYS = {
-    "SCM": os.getenv("CRM_KEY_FOR_SCM") or _dev_default("scm-dev-key"),
-    "FINANCE": os.getenv("CRM_KEY_FOR_FINANCE") or _dev_default("finance-dev-key"),
-    "HRM": os.getenv("CRM_KEY_FOR_HRM") or _dev_default("hrm-dev-key"),
-}
-
-# ---------------------------------------------------------------------------
-# Autentikasi KELUAR (CRM memanggil modul lain)
-#
-# Tiap modul punya satu mode:
-#   apikey : header X-API-Key: <..._API_KEY>                         (bawaan)
-#   bearer : header Authorization: Bearer <..._API_KEY>              (token tetap/demo)
-#   oauth  : tukar CLIENT_ID + CLIENT_SECRET di TOKEN_URL (OAuth 2.0 client
-#            credentials) menjadi Bearer token, lalu dipakai otomatis.
-#            Ini yang dipakai Keuangan (POST /oauth/token).
+# Autentikasi KELUAR (CRM memanggil modul lain): semua mitra OAuth 2.0
+# client credentials — tukar CLIENT_ID + CLIENT_SECRET di TOKEN_URL menjadi
+# Bearer token, lalu dipakai otomatis (cache sampai expires_in, ulang saat 401).
 # ---------------------------------------------------------------------------
 
 
@@ -100,12 +77,11 @@ def _root_of(base_url: str) -> str:
     return re.sub(r"(/api)?/v1(/.*)?$", "", base_url)
 
 
-def _outgoing(prefix: str, base_url: str, default_mode: str = "apikey") -> dict:
+def _outgoing(prefix: str, base_url: str, default_client_id: str = "") -> dict:
     return {
-        "mode": os.getenv(f"{prefix}_AUTH_MODE", default_mode).strip().lower(),
-        "api_key": os.getenv(f"{prefix}_API_KEY", ""),
-        "client_id": os.getenv(f"{prefix}_CLIENT_ID", ""),
-        "client_secret": os.getenv(f"{prefix}_CLIENT_SECRET", ""),
+        "mode": "oauth",
+        "client_id": os.getenv(f"{prefix}_CLIENT_ID", "") or default_client_id,
+        "client_secret": os.getenv(f"{prefix}_CLIENT_SECRET", "") or "demo",
         "token_url": os.getenv(f"{prefix}_TOKEN_URL", "") or (
             f"{_root_of(base_url)}/oauth/token" if base_url else ""
         ),
@@ -113,30 +89,30 @@ def _outgoing(prefix: str, base_url: str, default_mode: str = "apikey") -> dict:
 
 
 OUTGOING_AUTH = {
-    "HRM": _outgoing("HRM", HRM_BASE_URL, "oauth"),
-    "SCM": _outgoing("SCM", SCM_BASE_URL, "bearer"),
-    "FINANCE": _outgoing("FINANCE", FINANCE_BASE_URL, "oauth"),
+    "HRM": _outgoing("HRM", HRM_BASE_URL, "kel7_crm"),
+    "SCM": _outgoing("SCM", SCM_BASE_URL, "crm_kel7"),
+    "FINANCE": _outgoing("FINANCE", FINANCE_BASE_URL, "crm-kel7"),
 }
 
-# Dipertahankan agar kode/tes lama yang membaca OUTGOING_API_KEYS tetap jalan
-OUTGOING_API_KEYS = {name: cfg["api_key"] for name, cfg in OUTGOING_AUTH.items()}
+# ---------------------------------------------------------------------------
+# Client OAuth yang diterbitkan CRM (POST /oauth/token). Secret plaintext
+# hanya dibaca dari env saat seed startup lalu disimpan sebagai hash scrypt
+# di tabel oauth_clients; env kosong -> "demo". Nama env per client:
+# CRM_OAUTH_CLIENT_SECRET_<CLIENT_ID_UPPER>. Env lama
+# CRM_OAUTH_HRM_CLIENT_SECRET tetap diterima untuk hrm_kel12.
+# ---------------------------------------------------------------------------
+def _oauth_secret(client_id: str) -> str:
+    legacy = os.getenv("CRM_OAUTH_HRM_CLIENT_SECRET", "") if client_id == "hrm_kel12" else ""
+    return os.getenv(f"CRM_OAUTH_CLIENT_SECRET_{client_id.upper()}") or legacy or "demo"
 
-# ---------------------------------------------------------------------------
-# Callback pembayaran dari Keuangan
-# Kode Keuangan saat ini mengirim callback TANPA header Authorization. Bawaan CRM tetap
-# menolaknya (401). Untuk demo di jaringan sendiri, set true agar HANYA alamat callback
-# pembayaran yang boleh tanpa kunci (dengan syarat nomor invoice, sales_order_id, dan
-# Idempotency-Key harus cocok). Matikan lagi setelah Keuangan mengirim token.
-# ---------------------------------------------------------------------------
-ALLOW_UNAUTH_FINANCE_CALLBACK = os.getenv("ALLOW_UNAUTH_FINANCE_CALLBACK", "false").lower() == "true"
 
-# ---------------------------------------------------------------------------
-# Token untuk mitra yang masuk lewat OAuth client credentials (POST /oauth/token).
-# HRM memakai cara ini untuk mengambil komisi. Bawaan = nilai contoh di kode HRM.
-# ---------------------------------------------------------------------------
-PARTNER_OAUTH_CLIENTS = {
-    os.getenv("CRM_OAUTH_HRM_CLIENT_ID", "hrm_kel12"):
-        ("HRM", os.getenv("CRM_OAUTH_HRM_CLIENT_SECRET") or _dev_default("rahasia-hrm-ke-crm")),
+OAUTH_CLIENTS = {
+    cid: {"module": module, "scopes": scopes, "secret": _oauth_secret(cid)}
+    for cid, module, scopes in [
+        ("hrm_kel12", "HRM", "read write"),
+        ("keuangan", "FINANCE", "write"),
+        ("scm_kel8", "SCM", "write"),
+    ]
 }
 PARTNER_TOKEN_TTL_SECONDS = 3600
 

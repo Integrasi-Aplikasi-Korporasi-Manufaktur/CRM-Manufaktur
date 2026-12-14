@@ -11,13 +11,13 @@ Endpoint (diawali /v1 kecuali disebut lain):
     POST   /sales-orders/{id}/sync-scm       baca status terbaru dari SCM (GET /production-requests/{id})
     POST   /sales-orders/{id}/advance        catat DP pelanggan -> Keuangan (POST /customer-advances)
 
-  Dipakai SCM & Keuangan (wajib X-API-Key atau Authorization: Bearer):
+  Dipakai SCM & Keuangan (wajib Authorization: Bearer <token OAuth>):
     PATCH  /sales-orders/{ref}/status        ubah status sesuai wewenang
     PATCH  /crm/orders/{ref}/status          nama endpoint yang ditulis SCM (sama persis)
     POST   /api/v1/external/invoices/{invoice_no}/payment-callback   status bayar invoice dari Keuangan
     Alamat tanpa /v1 yang ditulis kelompok lain juga dilayani (lihat compat_router):
     PATCH  /sales-orders/{ref}/status
-    GET    /sales-orders/{id}                wajib kunci modul (401 tanpa kunci)
+    GET    /sales-orders/{id}                wajib Bearer token OAuth (401 tanpa token)
 
   {ref} boleh berupa nomor pesanan (SO-202611-0001, yang dikirim CRM ke SCM
   sebagai order_id) atau id angka.
@@ -66,13 +66,7 @@ from app.schemas.sales_order import (
     SalesOrderStatusUpdate,
     normalize_order_status,
 )
-from app.security import (
-    caller_is_unauthenticated,
-    get_calling_module,
-    get_payment_callback_caller,
-    replay_idempotent,
-    store_idempotent,
-)
+from app.security import get_calling_module, replay_idempotent, store_idempotent
 from app.services import finance_client, hrm_client, scm_client
 from app.services.errors import ExternalServiceError
 
@@ -845,7 +839,7 @@ def invoice_payment_callback(
     payload: InvoicePaymentCallback,
     request: Request,
     db: Session = Depends(get_db),
-    caller: SourceModule = Depends(get_payment_callback_caller),
+    caller: SourceModule = Depends(get_calling_module),
     idempotency_key: str | None = Header(default=None),
 ):
     """Callback status pembayaran invoice dari Keuangan.
@@ -876,17 +870,6 @@ def invoice_payment_callback(
 
     if payload.sales_order_id and payload.sales_order_id not in {order.order_number, str(order.id)}:
         raise HTTPException(status_code=409, detail="sales_order_id tidak cocok dengan invoice ini")
-    if caller_is_unauthenticated(request) and (
-        payload.sales_order_id != order.order_number
-        or not idempotency_key
-        or not (
-            idempotency_key == f"invoice:{order.order_number}"
-            or idempotency_key.startswith(f"invoice:{order.order_number}:")
-        )
-    ):
-        raise HTTPException(status_code=401, detail="Callback tanpa kunci harus membawa sales_order_id dan "
-                                                    "Idempotency-Key yang cocok dengan invoice")
-
     # Callback bisa diulang atau datang terlambat: status lunas tidak mundur, dan pembayaran
     # hanya dijumlahkan jika sisa tagihan benar-benar berkurang.
     stale = order.payment_status == "PAID" and payload.status != "PAID"
@@ -943,7 +926,7 @@ def get_sales_order_for_partner(
     db: Session = Depends(get_db),
     caller: SourceModule = Depends(get_calling_module),
 ):
-    """Alamat tanpa /v1 milik kontrak mitra: wajib kunci modul (401 tanpa kunci)."""
+    """Alamat tanpa /v1 milik kontrak mitra: wajib Bearer token OAuth (401 tanpa token)."""
     return get_sales_order(order_id, db)
 
 

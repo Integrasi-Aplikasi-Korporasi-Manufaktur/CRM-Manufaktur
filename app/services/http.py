@@ -1,11 +1,9 @@
 """Fungsi bantu untuk memanggil API modul lain.
 
-Autentikasi keluar mengikuti mode tiap modul (lihat app/config.py):
-    apikey -> X-API-Key
-    bearer -> Authorization: Bearer <kunci tetap>
-    oauth  -> Authorization: Bearer <token dari POST /oauth/token>
-              (OAuth 2.0 client credentials; token disimpan sampai kedaluwarsa
-               dan diminta ulang otomatis jika modul lain menjawab 401)
+Autentikasi keluar seragam OAuth 2.0 client credentials (lihat app/config.py):
+    Authorization: Bearer <token dari POST /oauth/token>
+    (token disimpan sampai kedaluwarsa dan diminta ulang otomatis jika
+     modul lain menjawab 401)
 """
 import time
 import uuid
@@ -78,12 +76,7 @@ def _get_token(module: str, cfg: dict, force_refresh: bool = False) -> str:
 
 def _auth_headers(module: str, force_refresh: bool = False) -> dict:
     cfg = config.OUTGOING_AUTH.get(module, {})
-    mode = cfg.get("mode", "apikey")
-    if mode == "oauth":
-        return {"Authorization": f"Bearer {_get_token(module, cfg, force_refresh)}"}
-    if mode == "bearer":
-        return {"Authorization": f"Bearer {cfg['api_key']}"} if cfg.get("api_key") else {}
-    return {"X-API-Key": cfg["api_key"]} if cfg.get("api_key") else {}
+    return {"Authorization": f"Bearer {_get_token(module, cfg, force_refresh)}"}
 
 
 def _headers(module: str, request_id: str | None, force_refresh: bool = False) -> dict:
@@ -103,7 +96,7 @@ def _send(module: str, method: str, url: str, request_id: str | None, **kwargs) 
             method, url, headers=_headers(module, request_id),
             timeout=TIMEOUT_SECONDS, **kwargs,
         )
-        if response.status_code == 401 and config.OUTGOING_AUTH.get(module, {}).get("mode") == "oauth":
+        if response.status_code == 401:
             _token_cache.pop(module, None)
             response = httpx.request(
                 method, url, headers=_headers(module, request_id, force_refresh=True),

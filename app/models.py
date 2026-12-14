@@ -427,6 +427,24 @@ class CreditNote(Base):
     finance_credit_note_id: Mapped[str] = mapped_column(String(50))
 
 
+class OAuthClient(Base):
+    """Client OAuth mitra; secret hanya disimpan sebagai hash scrypt."""
+    __tablename__ = "oauth_clients"
+    client_id: Mapped[str] = mapped_column(String(100), primary_key=True)
+    secret_hash: Mapped[str] = mapped_column(String(300), nullable=False)
+    scopes: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    module: Mapped[str] = mapped_column(String(20), nullable=False)
+
+
+class OAuthToken(Base):
+    """Token opaque yang diterbitkan; hanya hash SHA-256 yang disimpan."""
+    __tablename__ = "oauth_tokens"
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    client_id: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
 class AppSetting(Base):
     """Pengaturan instance yang bertahan selama database hidup.
 
