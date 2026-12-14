@@ -10,9 +10,10 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app import models  # noqa: F401  (memastikan semua tabel terdaftar)
 from app.config import FRONTEND_ORIGIN_REGEX, FRONTEND_ORIGINS, USE_MOCK_SERVICES
-from app.database import Base, engine
+from app.database import Base, SessionLocal, engine
 from app import errors
 from app.instance import ensure_instance_token
+from app.security import ensure_oauth_clients
 from app.migrate import ensure_columns, utc_normalize
 from app.routers import approvals, complaints, customers, leads, manpower, oauth, quotations, reports, sales_orders
 
@@ -26,6 +27,8 @@ async def lifespan(_app: FastAPI):
     ensure_columns(engine)  # tambah kolom baru jika crm.db lama masih dipakai
     utc_normalize(engine)  # stempel lama berjam lokal -> UTC berzona (idempoten)
     ensure_instance_token()  # token nomor dokumen; baru dibuat ulang setelah reset database
+    with SessionLocal() as db:
+        ensure_oauth_clients(db)
     yield
 
 
@@ -35,6 +38,20 @@ app = FastAPI(
     version="1.1.0",
     lifespan=lifespan,
 )
+
+_openapi = app.openapi
+
+
+def _openapi_with_oauth():
+    schema = _openapi()
+    schema.setdefault("components", {}).setdefault("securitySchemes", {})["OAuth2ClientCredentials"] = {
+        "type": "oauth2",
+        "flows": {"clientCredentials": {"tokenUrl": "/oauth/token", "scopes": {"read": "Baca data", "write": "Ubah data"}}},
+    }
+    return schema
+
+
+app.openapi = _openapi_with_oauth
 
 errors.install(app)  # X-Request-ID + bentuk error bersama
 
