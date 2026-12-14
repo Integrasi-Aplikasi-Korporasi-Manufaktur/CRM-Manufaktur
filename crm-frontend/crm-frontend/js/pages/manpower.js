@@ -7,20 +7,20 @@ import {
 
 export async function renderManpower(container) {
   const app = mount(container, `
-    ${pageHeader("Permintaan Tenaga Kerja",
-      "Ajukan tambahan karyawan ke HRM. HRM mengecek anggaran ke Keuangan, lalu membuka lowongan atau menolak.",
+    ${pageHeader("Tenaga Kerja",
+      "Permintaan tambahan karyawan ke HRM. HRM meminta persetujuan anggaran ke Keuangan, hasilnya dibaca dari sini.",
       `<button class="btn btn-primary" id="add">${icon("plus", "w-4 h-4")} Buat permintaan</button>`)}
 
     <div id="kpi-row" class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-5"></div>
 
-    <div class="surface-card p-3.5 mb-5">
+    <div class="surface-card p-3 mb-5">
       <form id="filters" class="flex flex-wrap items-center gap-2.5">
         <select class="field w-auto" name="hrm_status">${options("manpower", "", { blank: "Semua status HRM" })}</select>
       </form>
     </div>
 
     ${panel(`<div class="overflow-x-auto"><table class="data-table">
-      <thead><tr><th>Permintaan &amp; Posisi</th><th class="num">Jumlah</th><th class="num">Estimasi Biaya/Bln</th><th>Status HRM</th><th>Pengiriman</th><th></th></tr></thead>
+      <thead><tr><th>Permintaan &amp; Posisi</th><th class="num">Jumlah</th><th class="num">Biaya/Bulan</th><th>Status HRM</th><th>Pengiriman</th><th></th></tr></thead>
       <tbody id="rows"><tr><td colspan="6" class="text-center text-steel py-10">Memuat…</td></tr></tbody>
     </table></div>`, "overflow-hidden")}
   `);
@@ -37,17 +37,17 @@ export async function renderManpower(container) {
     const totalHeadcount = list.reduce((s, m) => s + (m.quantity || 0), 0);
 
     kpiRow.innerHTML = `
-      ${kpiCard({ title: "Total Permintaan", value: list.length, note: `${totalHeadcount} total orang diajukan`, iconName: "manpower", tone: "teal" })}
-      ${kpiCard({ title: "Menunggu Anggaran", value: waiting, note: "Sedang dicek HRM & Keuangan", iconName: "info", tone: waiting ? "amber" : "emerald" })}
-      ${kpiCard({ title: "Disetujui / Terisi", value: approved, note: "Lowongan OPEN atau FILLED", iconName: "checkCircle", tone: "emerald" })}
-      ${kpiCard({ title: "Estimasi Biaya/Bln", value: rupiahCompact(totalBudget), note: rupiah(totalBudget), iconName: "wallet", tone: "violet" })}
+      ${kpiCard({ title: "Total Permintaan", value: list.length, note: `${totalHeadcount} orang diajukan` })}
+      ${kpiCard({ title: "Menunggu Anggaran", value: waiting, note: "Dicek HRM & Keuangan", tone: waiting ? "warn" : "neutral" })}
+      ${kpiCard({ title: "Disetujui / Terisi", value: approved, note: "Status OPEN atau FILLED", tone: "ok" })}
+      ${kpiCard({ title: "Estimasi Biaya/Bln", value: rupiahCompact(totalBudget), note: rupiah(totalBudget), tone: "brand" })}
     `;
   }
 
   function actions(m) {
     if (!m.sent_to_hrm) return `<button class="btn btn-primary btn-sm" data-send="${m.id}">Kirim ke HRM</button>`;
     const sim = ["REJECTED", "FILLED", "CLOSED"].includes(m.hrm_status) ? ""
-      : `<button class="btn btn-secondary btn-sm" data-hrm-sim="${m.id}" data-code="${esc(m.request_code)}" title="Untuk demo: berperan sebagai HRM">${icon("sparkles", "w-3.5 h-3.5")} Simulasi HRM</button>`;
+      : `<button class="btn btn-secondary btn-sm" data-hrm-sim="${m.id}" data-code="${esc(m.request_code)}" title="Untuk demo: berperan sebagai HRM">Simulasi HRM</button>`;
     return `<button class="btn btn-secondary btn-sm" data-sync="${m.id}">${icon("refresh", "w-3.5 h-3.5")} Baca HRM</button>${sim}`;
   }
 
@@ -59,15 +59,15 @@ export async function renderManpower(container) {
         <tr>
           <td class="max-w-sm">
             <div class="flex flex-wrap items-center gap-2">
-              <span class="font-mono font-bold text-xs px-2 py-0.5 rounded bg-petrol-light/70 text-petrol-dark">${esc(m.request_code)}</span>
-              <span class="text-xs font-semibold px-2 py-0.5 rounded bg-slate-100 text-steel">${esc(m.department)}</span>
+              <span class="font-mono font-semibold text-xs text-brand">${esc(m.request_code)}</span>
+              <span class="text-xs px-1.5 py-0.5 rounded bg-slate-100 text-steel">${esc(m.department)}</span>
             </div>
-            <p class="font-semibold text-ink mt-1.5">${esc(m.position)}</p>
+            <p class="font-medium text-ink mt-1">${esc(m.position)}</p>
             ${m.reason ? `<p class="text-xs text-steel mt-0.5">${esc(m.reason)}</p>` : ""}
           </td>
-          <td class="num whitespace-nowrap"><span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-xs font-bold">${m.quantity} orang</span></td>
+          <td class="num whitespace-nowrap font-medium text-ink">${m.quantity} orang</td>
           <td class="num whitespace-nowrap">
-            <p class="font-display font-bold text-ink">${rupiah(m.total_monthly_cost)}</p>
+            <p class="font-semibold text-ink">${rupiah(m.total_monthly_cost)}</p>
             <p class="text-xs text-steel">${rupiah(m.estimated_salary)} / orang</p>
           </td>
           <td>
@@ -77,14 +77,14 @@ export async function renderManpower(container) {
           </td>
           <td class="text-xs">
             ${m.sent_to_hrm
-              ? `<span class="inline-flex items-center gap-1 font-semibold text-emerald-700">${icon("checkCircle", "w-3.5 h-3.5")} Terkirim</span>
+              ? `<span class="font-medium text-emerald-700">Terkirim</span>
                  <p class="font-mono text-steel mt-0.5">${esc(m.hrm_reference_id || "")}</p>`
-              : `<span class="font-semibold text-amber-700">Belum terkirim</span>`}
+              : `<span class="font-medium text-amber-700">Belum terkirim</span>`}
           </td>
           <td><div class="flex flex-wrap justify-end gap-1.5">${actions(m)}</div></td>
         </tr>`).join("") : emptyRow(6, "Belum ada permintaan tenaga kerja.");
     } catch (err) {
-      rows.innerHTML = emptyRow(6, `<span class="text-rose-600">${esc(err.message)}</span>`);
+      rows.innerHTML = emptyRow(6, `<span class="text-red-600">${esc(err.message)}</span>`);
     }
   }
   form.addEventListener("change", load);
@@ -102,7 +102,7 @@ export async function renderManpower(container) {
           ${field("Estimasi gaji per orang per bulan (Rp)", `<input class="field" name="estimated_salary" type="number" min="1" step="100000" data-type="number" required>`,
             "Keuangan menilai total biaya per bulan = jumlah orang x estimasi gaji.")}
         </div>
-        ${field("Alasan kebutuhan", `<textarea class="field" name="reason" rows="2" placeholder="Misal: ekspansi area distribusi Jawa Timur"></textarea>`)}
+        ${field("Alasan kebutuhan", `<textarea class="field" name="reason" rows="2"></textarea>`)}
         ${field("Diminta oleh", `<input class="field" name="requested_by" placeholder="Nama peminta (opsional)">`)}`,
       onSubmit: async (v) => {
         if (!v.position) throw new Error("Posisi wajib diisi");

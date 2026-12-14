@@ -5,10 +5,10 @@ import {
 } from "../ui.js";
 
 const STAGES = [
-  { key: "NEW", title: "Baru", dot: "bg-sky-500", ring: "border-t-sky-500", empty: "Belum ada prospek baru." },
-  { key: "NEGOTIATION", title: "Negosiasi", dot: "bg-indigo-500", ring: "border-t-indigo-500", empty: "Tidak ada yang sedang negosiasi." },
-  { key: "WON", title: "Deal", dot: "bg-emerald-500", ring: "border-t-emerald-500", empty: "Belum ada lead yang deal." },
-  { key: "LOST", title: "Gagal", dot: "bg-rose-500", ring: "border-t-rose-500", empty: "Tidak ada lead gagal." },
+  { key: "NEW", title: "Baru", dot: "bg-slate-400", top: "border-t-slate-400", empty: "Belum ada prospek baru." },
+  { key: "NEGOTIATION", title: "Negosiasi", dot: "bg-brand", top: "border-t-brand", empty: "Tidak ada negosiasi berjalan." },
+  { key: "WON", title: "Deal", dot: "bg-emerald-600", top: "border-t-emerald-600", empty: "Belum ada lead deal." },
+  { key: "LOST", title: "Gagal", dot: "bg-red-500", top: "border-t-red-500", empty: "Tidak ada lead gagal." },
 ];
 
 function salesOptions(sales, selected) {
@@ -64,20 +64,18 @@ export async function renderLeads(container) {
   let leads = [];
 
   const app = mount(container, `
-    ${pageHeader("Lead & Pipeline", "Kelola calon pelanggan dari prospek awal hingga deal dan konversi ke quotation.",
+    ${pageHeader("Lead", "Calon pelanggan dari tahap baru hingga deal dan konversi ke pelanggan.",
       `<button class="btn btn-primary" id="add">${icon("plus", "w-4 h-4")} Tambah lead</button>`)}
 
     ${sales.length ? "" : `
-      <div class="mb-5 rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 text-sm text-amber-800 flex items-center gap-2.5">
+      <div class="mb-4 rounded-lg bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-sm text-amber-800 flex items-center gap-2">
         ${icon("complaints", "w-4 h-4")}
         <span>Daftar sales dari HRM tidak bisa dimuat. Lead baru belum bisa ditambahkan.</span>
       </div>`}
 
-    <!-- Stage Filter Tabs -->
     <div id="stage-tabs" class="flex flex-wrap gap-2 mb-4"></div>
 
-    <!-- Search, Sales Filter, View Switch -->
-    <div class="surface-card p-3.5 mb-5 flex flex-col md:flex-row md:items-center justify-between gap-3">
+    <div class="surface-card p-3 mb-5 flex flex-col md:flex-row md:items-center justify-between gap-3">
       <form id="filters" class="flex flex-wrap items-center gap-2.5 flex-1">
         <div class="relative flex-1 min-w-[200px] max-w-xs">
           <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">${icon("search", "w-4 h-4")}</span>
@@ -88,7 +86,7 @@ export async function renderLeads(container) {
         </select>
       </form>
       <div class="view-switch self-start md:self-auto" role="group" aria-label="Mode tampilan">
-        <button type="button" data-view="kanban" class="active">${icon("kanban", "w-3.5 h-3.5")} Kanban</button>
+        <button type="button" data-view="kanban" class="active">${icon("kanban", "w-3.5 h-3.5")} Papan</button>
         <button type="button" data-view="table">${icon("table", "w-3.5 h-3.5")} Tabel</button>
       </div>
     </div>
@@ -119,13 +117,13 @@ export async function renderLeads(container) {
         ${cols.map((col) => {
           const colLeads = list.filter((l) => l.stage === col.key);
           return `
-            <div class="kanban-col border-t-4 ${col.ring}">
+            <div class="kanban-col border-t-2 ${col.top}">
               <div class="flex items-center justify-between px-1">
                 <div class="flex items-center gap-2">
-                  <span class="w-2.5 h-2.5 rounded-full ${col.dot}"></span>
-                  <h2 class="font-display font-bold text-sm text-ink">${col.title}</h2>
+                  <span class="w-2 h-2 rounded-full ${col.dot}"></span>
+                  <h2 class="font-semibold text-sm text-ink">${col.title}</h2>
                 </div>
-                <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-white text-steel border border-slate-200 tabular-nums">${colLeads.length}</span>
+                <span class="text-xs font-medium px-2 py-0.5 rounded bg-white text-steel border border-line tabular-nums">${colLeads.length}</span>
               </div>
 
               ${colLeads.length ? colLeads.map((l) => {
@@ -134,24 +132,23 @@ export async function renderLeads(container) {
                 return `
                   <article class="kanban-card">
                     <div class="flex items-start justify-between gap-2">
-                      <h3 class="font-display font-bold text-[0.95rem] text-ink leading-snug">${esc(l.company_name)}</h3>
-                      ${l.source ? `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-steel shrink-0">${esc(l.source)}</span>` : ""}
+                      <h3 class="font-semibold text-sm text-ink leading-snug">${esc(l.company_name)}</h3>
+                      ${l.source ? `<span class="text-[11px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-steel shrink-0">${esc(l.source)}</span>` : ""}
                     </div>
-                    ${l.contact_name ? `<p class="text-xs text-steel mt-1 flex items-center gap-1.5">${icon("customers", "w-3.5 h-3.5 text-slate-400")}<span>${esc(l.contact_name)}</span></p>` : ""}
-                    ${l.phone ? `<p class="text-xs text-steel mt-0.5 flex items-center gap-1.5">${icon("phone", "w-3.5 h-3.5 text-slate-400")}<span>${esc(l.phone)}</span></p>` : ""}
-                    ${l.notes ? `<p class="text-xs text-slate-600 mt-2.5 bg-slate-50 rounded-lg p-2 border border-slate-100 whitespace-pre-line">${esc(l.notes)}</p>` : ""}
+                    ${l.contact_name ? `<p class="text-xs text-steel mt-1">${esc(l.contact_name)}${l.phone ? ` • ${esc(l.phone)}` : ""}</p>` : (l.phone ? `<p class="text-xs text-steel mt-1">${esc(l.phone)}</p>` : "")}
+                    ${l.notes ? `<p class="text-xs text-slate-600 mt-2 bg-slate-50 rounded p-2 border border-slate-100 whitespace-pre-line">${esc(l.notes)}</p>` : ""}
 
                     <div class="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
-                      <span class="inline-flex items-center gap-1.5 font-medium text-ink min-w-0">
+                      <span class="inline-flex items-center gap-1.5 text-ink min-w-0">
                         ${avatar(sName, "sm", l.sales_id)}
                         <span class="truncate">${esc(sName)}</span>
                       </span>
                       <span class="text-steel shrink-0">${fmtDate(l.created_at)}</span>
                     </div>
 
-                    ${actions ? `<div class="mt-3 flex flex-wrap gap-1.5">${actions}</div>` : ""}
+                    ${actions ? `<div class="mt-2.5 flex flex-wrap gap-1.5">${actions}</div>` : ""}
                   </article>`;
-              }).join("") : `<p class="text-xs text-steel text-center py-8 px-2">${col.empty}</p>`}
+              }).join("") : `<p class="text-xs text-steel text-center py-6 px-2">${col.empty}</p>`}
             </div>`;
         }).join("")}
       </div>`;
@@ -165,14 +162,14 @@ export async function renderLeads(container) {
         return `
           <tr>
             <td class="max-w-sm">
-              <p class="font-semibold text-ink">${esc(l.company_name)}</p>
+              <p class="font-medium text-ink">${esc(l.company_name)}</p>
               <p class="text-xs text-steel mt-0.5">${esc([l.contact_name, l.source].filter(Boolean).join(" • ") || "-")}</p>
               ${l.notes ? `<p class="text-xs text-slate-500 mt-1 whitespace-pre-line">${esc(l.notes)}</p>` : ""}
             </td>
             <td>
               <div class="flex items-center gap-2">
                 ${avatar(sName, "sm", l.sales_id)}
-                <span class="text-sm font-medium text-ink">${esc(sName)}</span>
+                <span class="text-sm text-ink">${esc(sName)}</span>
               </div>
             </td>
             <td>${badge("lead", l.stage)}</td>
@@ -192,13 +189,13 @@ export async function renderLeads(container) {
 
   async function load() {
     const params = Object.fromEntries(new FormData(form));
-    contentArea.innerHTML = panel(`<p class="text-center text-steel py-10 text-sm">Memuat pipeline lead…</p>`);
+    contentArea.innerHTML = panel(`<p class="text-center text-steel py-10 text-sm">Memuat daftar lead…</p>`);
     try {
       leads = await api.get("/leads", params);
       renderTabs(leads);
       renderCurrentView();
     } catch (err) {
-      contentArea.innerHTML = panel(`<p class="text-center text-rose-600 py-10 text-sm">${esc(err.message)}</p>`);
+      contentArea.innerHTML = panel(`<p class="text-center text-red-600 py-10 text-sm">${esc(err.message)}</p>`);
     }
   }
 
@@ -272,9 +269,9 @@ export async function renderLeads(container) {
       title: `Jadikan pelanggan: ${lead.company_name}`,
       submitText: "Simpan sebagai pelanggan",
       body: `
-        <div class="space-y-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
-          <label class="flex items-center gap-2 text-sm font-medium text-ink"><input type="radio" name="mode" value="new" checked> Buat pelanggan baru dari data lead</label>
-          <label class="flex items-center gap-2 text-sm font-medium text-ink"><input type="radio" name="mode" value="existing"> Hubungkan ke pelanggan yang sudah ada</label>
+        <div class="space-y-2 p-3 rounded-lg bg-slate-50 border border-line">
+          <label class="flex items-center gap-2 text-sm text-ink"><input type="radio" name="mode" value="new" checked> Buat pelanggan baru dari data lead</label>
+          <label class="flex items-center gap-2 text-sm text-ink"><input type="radio" name="mode" value="existing"> Hubungkan ke pelanggan yang sudah ada</label>
         </div>
         <div data-mode="new" class="space-y-4">
           ${field("Jenis", `<select class="field" name="customer_type">${options("customerType", "B2B")}</select>`)}

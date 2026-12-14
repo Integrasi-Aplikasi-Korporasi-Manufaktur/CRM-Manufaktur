@@ -27,12 +27,12 @@ const NEXT_BY_PARTNER = {
 // ---------------------------------------------------------------------------
 export async function renderSalesOrders(container) {
   const app = mount(container, `
-    ${pageHeader("Sales Order", "Pesanan resmi dari quotation disetujui — terhubung ke SCM (produksi) & Keuangan (DP & invoice).",
-      `<a class="btn btn-secondary" href="#/quotations">${icon("quotations", "w-4 h-4")} Ke Quotation</a>`)}
+    ${pageHeader("Sales Order", "Pesanan resmi dari quotation disetujui. Terhubung dengan SCM dan Keuangan.",
+      `<a class="btn btn-secondary" href="#/quotations">${icon("quotations", "w-4 h-4")} Lihat Quotation</a>`)}
 
     <div id="kpi-row" class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-5"></div>
 
-    <div class="surface-card p-3.5 mb-5">
+    <div class="surface-card p-3 mb-5">
       <form id="filters" class="flex flex-wrap items-center gap-2.5">
         <select class="field w-auto" name="status">${options("order", "", { blank: "Semua status" })}</select>
         <select class="field w-auto" name="sync_status">${options("sync", "", { blank: "Semua sinkronisasi" })}</select>
@@ -56,10 +56,10 @@ export async function renderSalesOrders(container) {
     const pendingSync = list.filter((o) => ["PENDING", "PENDING_APPROVAL"].includes(o.sync_status)).length;
 
     kpiRow.innerHTML = `
-      ${kpiCard({ title: "Total Pesanan", value: list.length, note: `${completed} selesai lunas`, iconName: "orders", tone: "teal" })}
-      ${kpiCard({ title: "Nilai Pesanan", value: rupiahCompact(totalVal), note: rupiah(totalVal), iconName: "wallet", tone: "emerald" })}
-      ${kpiCard({ title: "Sedang Berjalan", value: active, note: "Menunggu produksi / kirim / bayar", iconName: "truck", tone: "indigo" })}
-      ${kpiCard({ title: "Belum Sinkron", value: pendingSync, note: pendingSync ? "Perlu kirim ulang ke partner" : "Semua data tersinkron", iconName: "refresh", tone: pendingSync ? "amber" : "emerald" })}
+      ${kpiCard({ title: "Total Pesanan", value: list.length, note: `${completed} selesai lunas` })}
+      ${kpiCard({ title: "Nilai Pesanan", value: rupiahCompact(totalVal), note: rupiah(totalVal), tone: "brand" })}
+      ${kpiCard({ title: "Sedang Berjalan", value: active, note: "Produksi, kirim, atau tagihan" })}
+      ${kpiCard({ title: "Menunggu Sinkron", value: pendingSync, note: pendingSync ? "Perlu tindak lanjut / approval" : "Semua tersinkron", tone: pendingSync ? "warn" : "ok" })}
     `;
   }
 
@@ -69,21 +69,21 @@ export async function renderSalesOrders(container) {
       renderKpis(list);
       rows.innerHTML = list.length ? list.map((o) => `
         <tr class="clickable" data-id="${o.id}" tabindex="0">
-          <td><span class="font-mono font-bold text-petrol-dark bg-petrol-light/70 px-2.5 py-1 rounded-lg text-xs">${esc(o.order_number)}</span></td>
+          <td class="font-mono font-semibold text-brand text-xs whitespace-nowrap">${esc(o.order_number)}</td>
           <td>
             <div class="flex items-center gap-2.5">
               ${avatar(o.customer_name || "C", "sm", `cust-${o.customer_id}`)}
-              <span class="font-semibold text-ink">${esc(o.customer_name)}</span>
+              <span class="font-medium text-ink">${esc(o.customer_name)}</span>
             </div>
           </td>
           <td class="text-sm text-steel">${esc(o.sales_name || `#${o.sales_id}`)}</td>
-          <td class="num font-display font-bold text-ink">${rupiah(o.total_amount)}</td>
+          <td class="num font-semibold text-ink">${rupiah(o.total_amount)}</td>
           <td>${badge("order", o.status)}</td>
           <td>${badge("sync", o.sync_status)}</td>
           <td class="whitespace-nowrap text-sm text-steel">${fmtDate(o.created_at)}</td>
         </tr>`).join("") : emptyRow(7, "Belum ada sales order dengan filter ini.");
     } catch (err) {
-      rows.innerHTML = emptyRow(7, `<span class="text-rose-600">${esc(err.message)}</span>`);
+      rows.innerHTML = emptyRow(7, `<span class="text-red-600">${esc(err.message)}</span>`);
     }
   }
   form.addEventListener("change", load);
@@ -101,11 +101,11 @@ export async function renderSalesOrders(container) {
 function statusTrack(order) {
   if (order.status === "CANCELLED") {
     return `
-      <div class="rounded-xl bg-rose-50 border border-rose-200 px-4 py-3.5 text-rose-800 flex items-center gap-3">
-        <span class="w-9 h-9 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">${icon("x", "w-5 h-5")}</span>
+      <div class="rounded-lg bg-red-50 border border-red-200 px-4 py-3 text-red-800 flex items-center gap-3">
+        <span class="text-red-600">${icon("x", "w-5 h-5")}</span>
         <div>
-          <p class="font-display font-bold">Pesanan Dibatalkan</p>
-          <p class="text-xs text-rose-700 mt-0.5">Pesanan ini dibatalkan oleh CRM pada tahap aman sebelum produksi/invoice.</p>
+          <p class="font-semibold text-sm">Pesanan Dibatalkan</p>
+          <p class="text-xs text-red-700 mt-0.5">Pesanan dibatalkan CRM pada tahap aman sebelum produksi/invoice.</p>
         </div>
       </div>`;
   }
@@ -127,7 +127,7 @@ function statusTrack(order) {
         return `
           <li class="track-stop ${state}" ${i === currentIndex ? 'aria-current="step"' : ""}>
             <span class="track-dot">${dotContent}</span>
-            <p class="font-display font-bold text-sm leading-tight ${i > currentIndex ? "text-slate-400" : "text-ink"}">${esc(label("order", step.status))}</p>
+            <p class="font-semibold text-xs leading-tight ${i > currentIndex ? "text-slate-400" : "text-ink"}">${esc(label("order", step.status))}</p>
             <p class="track-owner">${i < currentIndex && !reached.has(step.status) ? "Dilewati (stok ada)" : `Oleh ${step.owner}`}</p>
             ${when ? `<p class="text-[11px] text-slate-400 mt-0.5">${fmtDateTime(when.changed_at)}</p>` : ""}
           </li>`;
@@ -148,21 +148,21 @@ export async function renderSalesOrderDetail(container, id) {
   const nextSteps = NEXT_BY_PARTNER[o.status] || [];
   const canAdvance = ["CONFIRMED", "IN_PRODUCTION", "READY_TO_SHIP"].includes(o.status) && !(o.advance_amount > 0);
 
-  const moduleDot = { CRM: "bg-teal-500", SCM: "bg-indigo-500", FINANCE: "bg-emerald-500", HRM: "bg-sky-500" };
+  const moduleDot = { CRM: "bg-brand", SCM: "bg-slate-600", FINANCE: "bg-emerald-600", HRM: "bg-slate-500" };
 
   const app = mount(container, `
     ${backLink("#/sales-orders", "Kembali ke daftar sales order")}
 
-    <section class="surface-card p-5 md:p-6 mb-6">
-      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-6">
+    <section class="surface-card p-5 mb-5">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-5">
         <div>
           <div class="flex flex-wrap items-center gap-2.5">
-            <h1 class="font-display text-2xl font-extrabold text-ink font-mono">${esc(o.order_number)}</h1>
+            <h1 class="text-xl sm:text-2xl font-bold text-ink font-mono">${esc(o.order_number)}</h1>
             ${badge("order", o.status)}
             ${badge("sync", o.sync_status)}
           </div>
           <p class="text-sm text-steel mt-1">
-            Pelanggan: <a class="text-petrol font-semibold hover:underline" href="#/customers/${o.customer_id}">${esc(o.customer_name)}</a>
+            Pelanggan: <a class="text-brand font-medium hover:underline" href="#/customers/${o.customer_id}">${esc(o.customer_name)}</a>
             • Sales: <span class="font-medium text-ink">${esc(o.sales_name || `#${o.sales_id}`)}</span>
           </p>
         </div>
@@ -179,56 +179,55 @@ export async function renderSalesOrderDetail(container, id) {
     </section>
 
     ${o.sync_status === "PENDING" ? `
-      <div class="mb-6 rounded-2xl border border-amber-300 bg-amber-50 p-4 md:p-5 flex flex-col sm:flex-row sm:items-center gap-4 justify-between shadow-sm">
-        <div class="flex items-start gap-3">
-          <span class="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">${icon("complaints", "w-5 h-5")}</span>
+      <div class="mb-5 rounded-lg border border-amber-300 bg-amber-50 p-4 flex flex-col sm:flex-row sm:items-center gap-3 justify-between">
+        <div class="flex items-start gap-2.5">
+          <span class="mt-0.5 text-amber-700">${icon("complaints", "w-4 h-4")}</span>
           <div>
-            <p class="font-display font-bold text-amber-900">Data belum terkirim ke modul lain</p>
+            <p class="font-semibold text-sm text-amber-900">Data belum terkirim ke modul lain</p>
             <p class="text-sm text-amber-800 mt-0.5">${esc(o.sync_error || "Ada pengiriman yang gagal.")}</p>
           </div>
         </div>
-        <button class="btn btn-primary shrink-0" id="retry">${icon("refresh", "w-4 h-4")} Kirim ulang</button>
+        <button class="btn btn-primary btn-sm shrink-0" id="retry">${icon("refresh", "w-3.5 h-3.5")} Kirim ulang</button>
       </div>` : ""}
 
     ${o.sync_status === "PENDING_APPROVAL" ? `
-      <div class="mb-6 rounded-2xl border border-amber-300 bg-amber-50 p-4 md:p-5 shadow-sm">
-        <p class="font-display font-bold text-amber-900">Menunggu approval Keuangan</p>
-        <p class="text-sm text-amber-800 mt-0.5">${esc(o.sync_error || "Permintaan sedang menunggu keputusan approval di Keuangan. Halaman ini diperbarui otomatis setelah diputuskan.")}</p>
+      <div class="mb-5 rounded-lg border border-amber-300 bg-amber-50 p-4 flex items-start gap-2.5">
+        <span class="mt-0.5 text-amber-700">${icon("info", "w-4 h-4")}</span>
+        <div>
+          <p class="font-semibold text-sm text-amber-900">Menunggu approval Keuangan</p>
+          <p class="text-sm text-amber-800 mt-0.5">${esc(o.sync_error || "Permintaan sedang menunggu keputusan approval di Keuangan. Halaman ini diperbarui otomatis setelah diputuskan.")}</p>
+        </div>
       </div>` : ""}
 
     ${o.dp_pending && o.status === "CONFIRMED" ? `
-      <div class="mb-6 rounded-2xl border border-amber-300 bg-gradient-to-r from-amber-50 to-orange-50/70 p-4 md:p-5 flex flex-col sm:flex-row sm:items-center gap-4 justify-between shadow-sm">
-        <div class="flex items-start gap-3">
-          <span class="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">${icon("wallet", "w-5 h-5")}</span>
+      <div class="mb-5 rounded-lg border border-amber-300 bg-amber-50 p-4 flex flex-col sm:flex-row sm:items-center gap-3 justify-between">
+        <div class="flex items-start gap-2.5">
+          <span class="mt-0.5 text-amber-700">${icon("wallet", "w-4 h-4")}</span>
           <div>
-            <p class="font-display font-bold text-amber-900">Menunggu DP 30% sebelum produksi dimulai</p>
-            <p class="text-sm text-amber-800 mt-0.5">DP wajib <strong>${rupiah(o.dp_amount_required)}</strong> (30% sebelum PPN) untuk pelanggan baru atau pesanan &gt; Rp50 juta. Perintah produksi otomatis dikirim ke SCM setelah DP tercatat di Keuangan.</p>
+            <p class="font-semibold text-sm text-amber-900">Menunggu DP 30% sebelum produksi</p>
+            <p class="text-sm text-amber-800 mt-0.5">DP wajib <strong>${rupiah(o.dp_amount_required)}</strong> (30% sebelum PPN) untuk pelanggan baru atau pesanan &gt; Rp50 juta. Pesanan dikirim ke SCM setelah DP tercatat di Keuangan.</p>
           </div>
         </div>
-        ${canAdvance ? `<button class="btn btn-primary shrink-0" data-open-advance>${icon("wallet", "w-4 h-4")} Catat DP sekarang</button>` : ""}
+        ${canAdvance ? `<button class="btn btn-primary btn-sm shrink-0" data-open-advance>Catat DP</button>` : ""}
       </div>` : ""}
 
     ${o.status === "DRAFT" ? `
-      <div class="mb-6 rounded-xl bg-sky-50 border border-sky-200 px-4 py-3 text-sm text-sky-900 flex items-center gap-2.5">
-        ${icon("info", "w-4 h-4 text-sky-600")}
-        <span>Konfirmasi pesanan akan meminta <strong>Keuangan</strong> mengecek sisa limit kredit pelanggan, lalu mengirim perintah produksi ke <strong>SCM</strong> (setelah DP jika wajib).</span>
+      <div class="mb-5 rounded-lg bg-brand-light border border-brand-border px-4 py-3 text-sm text-slate-700 flex items-center gap-2">
+        <span class="text-brand">${icon("info", "w-4 h-4")}</span>
+        <span>Konfirmasi pesanan akan meminta Keuangan mengecek sisa limit kredit pelanggan, lalu mengirim perintah produksi ke SCM.</span>
       </div>` : ""}
 
-    <!-- 3 Kartu Ringkasan Finansial -->
-    <div class="grid sm:grid-cols-3 gap-4 mb-6">
+    <div class="grid sm:grid-cols-3 gap-4 mb-5">
       ${kpiCard({
         title: "Nilai Pesanan (Sebelum PPN)",
         value: rupiah(o.total_amount),
         note: `Termin ${o.payment_term_days} hari`,
-        iconName: "orders",
-        tone: "teal",
+        tone: "brand",
       })}
       ${kpiCard({
         title: "Total Invoice (+PPN 11%)",
         value: o.invoice_total == null ? "-" : rupiah(o.invoice_total),
-        note: o.invoice_number ? `${o.invoice_number} • Jatuh tempo ${o.invoice_due_date || "-"}` : "Terbit otomatis saat status Dikirim",
-        iconName: "quotations",
-        tone: o.invoice_number ? "indigo" : "amber",
+        note: o.invoice_number ? `${o.invoice_number} • Jatuh tempo ${o.invoice_due_date || "-"}` : "Terbit saat status Dikirim",
       })}
       ${kpiCard({
         title: o.outstanding_amount != null ? "Sisa Tagihan" : "DP Tercatat",
@@ -236,22 +235,21 @@ export async function renderSalesOrderDetail(container, id) {
         note: o.payment_status
           ? `Status bayar: ${o.payment_status}`
           : (o.advance_amount > 0 ? `Ref: ${o.advance_reference || "belum terkirim"}` : (o.dp_required ? `Wajib DP ${rupiah(o.dp_amount_required)}` : "Tidak wajib DP")),
-        iconName: "wallet",
-        tone: o.payment_status === "PAID" ? "emerald" : (o.dp_pending ? "amber" : "violet"),
+        tone: o.payment_status === "PAID" ? "ok" : (o.dp_pending ? "warn" : "neutral"),
       })}
     </div>
 
     <div class="grid lg:grid-cols-3 gap-6">
-      ${panel(`<div class="p-5 md:p-6">
-        <h2 class="font-display text-lg font-bold text-ink mb-3">Detail Integrasi</h2>
+      ${panel(`<div class="p-5">
+        <h2 class="text-base font-semibold text-ink mb-3">Informasi &amp; Referensi</h2>
         <dl>
-          ${infoRow("Dari quotation", `<a class="text-petrol font-semibold hover:underline" href="#/quotations/${o.quotation_id}">Lihat quotation →</a>`)}
+          ${infoRow("Dari quotation", `<a class="text-brand font-medium hover:underline" href="#/quotations/${o.quotation_id}">Lihat quotation</a>`)}
           ${infoRow("Tanggal dibutuhkan", esc(o.required_date || "-"))}
-          ${infoRow("Ref. SCM", esc(o.production_request_id || "-"))}
+          ${infoRow("Pesanan di SCM", esc(o.production_request_id || "-"))}
           ${infoRow("Status di SCM", esc(o.production_status || "-"))}
           ${infoRow("No. pengiriman", esc(o.shipment_no || "-"))}
           ${infoRow("No. invoice", esc(o.invoice_number || o.invoice_id || "-"))}
-          ${infoRow("Status bayar", esc(o.payment_status || "-"))}
+          ${infoRow("Status pembayaran", esc(o.payment_status || "-"))}
           ${infoRow("DP diterima", o.advance_amount > 0
             ? `${rupiah(o.advance_amount)} <span class="text-xs text-steel">(${esc(o.advance_reference || "pending")})</span>` : "-")}
           ${infoRow("Dikonfirmasi", fmtDateTime(o.confirmed_at))}
@@ -259,83 +257,80 @@ export async function renderSalesOrderDetail(container, id) {
         </dl>
       </div>`)}
 
-      ${panel(`<div class="p-5 md:p-6">
-        <h2 class="font-display text-lg font-bold text-ink mb-3">Barang Dipesan</h2>
+      ${panel(`<div class="p-5">
+        <h2 class="text-base font-semibold text-ink mb-3">Barang Dipesan</h2>
         <div class="overflow-x-auto"><table class="data-table">
           <thead><tr><th>Produk</th><th class="num">Harga</th><th class="num">Jumlah</th><th class="num">Diskon</th><th class="num">Subtotal</th></tr></thead>
           <tbody>${o.items.map((i) => `
             <tr>
-              <td class="font-semibold text-ink">${esc(i.product_name)}</td>
+              <td class="font-medium text-ink">${esc(i.product_name)}</td>
               <td class="num text-steel">${rupiah(i.unit_price)}</td>
-              <td class="num font-semibold">${i.quantity}</td>
+              <td class="num">${i.quantity}</td>
               <td class="num">${i.discount_percent}%</td>
-              <td class="num font-display font-bold text-ink">${rupiah(i.line_total)}</td>
+              <td class="num font-semibold text-ink">${rupiah(i.line_total)}</td>
             </tr>`).join("")}
           </tbody>
-          <tfoot><tr class="bg-slate-50/90"><td colspan="4" class="px-4 py-3 font-display font-bold text-ink">Total Pesanan</td>
-            <td class="num px-4 py-3 font-display text-lg font-extrabold text-petrol-dark">${rupiah(o.total_amount)}</td></tr></tfoot>
+          <tfoot><tr class="bg-slate-50"><td colspan="4" class="px-3.5 py-3 font-semibold text-ink">Total</td>
+            <td class="num px-3.5 py-3 text-base font-bold text-ink">${rupiah(o.total_amount)}</td></tr></tfoot>
         </table></div>
       </div>`, "lg:col-span-2")}
     </div>
 
     <div class="grid lg:grid-cols-2 gap-6 mt-6">
-      ${panel(`<div class="p-5 md:p-6">
-        <h2 class="font-display text-lg font-bold text-ink mb-4">Riwayat Status (Jejak Audit)</h2>
-        <ol class="relative border-l-2 border-slate-200 ml-2.5 space-y-4">
+      ${panel(`<div class="p-5">
+        <h2 class="text-base font-semibold text-ink mb-4">Riwayat Status</h2>
+        <ol class="relative border-l border-line ml-2 space-y-4">
           ${[...o.status_history].reverse().map((h) => `
-            <li class="pl-5 relative">
-              <span class="absolute -left-[7px] top-1.5 w-3 h-3 rounded-full ring-4 ring-white ${moduleDot[h.changed_by] || "bg-slate-400"}"></span>
+            <li class="pl-4 relative">
+              <span class="absolute -left-[5px] top-1.5 w-2.5 h-2.5 rounded-full ring-4 ring-white ${moduleDot[h.changed_by] || "bg-slate-400"}"></span>
               <div class="flex flex-wrap items-center gap-2">
-                <span class="font-semibold text-sm text-ink">${esc(label("order", h.to_status))}</span>
+                <span class="font-medium text-sm text-ink">${esc(label("order", h.to_status))}</span>
                 ${badge("module", h.changed_by)}
               </div>
               <p class="text-xs text-steel mt-0.5">${fmtDateTime(h.changed_at)}</p>
-              ${h.note ? `<p class="text-xs text-slate-600 mt-1 bg-slate-50 rounded-lg px-2.5 py-1.5 border border-slate-100">${esc(h.note)}</p>` : ""}
+              ${h.note ? `<p class="text-xs text-slate-600 mt-1">${esc(h.note)}</p>` : ""}
             </li>`).join("")}
         </ol>
       </div>`)}
 
-      ${panel(`<div class="p-5 md:p-6">
-        <div class="flex items-center justify-between mb-4">
-          <h2 class="font-display text-lg font-bold text-ink">Komplain Pesanan Ini</h2>
-          <span class="text-xs font-semibold text-steel">${complaints.length} komplain</span>
+      ${panel(`<div class="p-5">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-base font-semibold text-ink">Komplain Pesanan Ini</h2>
+          <span class="text-xs text-steel">${complaints.length} komplain</span>
         </div>
-        ${complaints.length ? `<div class="space-y-3">${complaints.map((c) => `
-          <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 flex justify-between gap-3">
+        ${complaints.length ? `<div class="divide-y divide-slate-100">${complaints.map((c) => `
+          <div class="py-2.5 first:pt-0 last:pb-0 flex justify-between gap-3">
             <div class="min-w-0">
-              <p class="font-mono font-bold text-sm text-ink">${esc(c.complaint_number)}</p>
+              <p class="font-mono font-semibold text-sm text-ink">${esc(c.complaint_number)}</p>
               <p class="text-xs text-steel mt-0.5">${esc(label("category", c.category))}: ${esc(c.description)}</p>
             </div>
             <div class="shrink-0">${badge("complaint", c.status)}</div>
           </div>`).join("")}</div>
-          <a href="#/complaints" class="inline-flex items-center gap-1 mt-4 text-sm text-petrol font-semibold hover:underline">Kelola di halaman komplain ${icon("arrowRight", "w-4 h-4")}</a>`
-          : `<div class="py-8 text-center text-steel">
-              <span class="w-10 h-10 rounded-full bg-emerald-50 text-emerald-500 inline-flex items-center justify-center mb-2">${icon("checkCircle", "w-5 h-5")}</span>
-              <p class="text-sm">Belum ada komplain untuk pesanan ini.</p>
-            </div>`}
+          <a href="#/complaints" class="inline-flex items-center gap-1 mt-3 text-sm text-brand font-medium hover:underline">Kelola di halaman komplain ${icon("arrowRight", "w-3.5 h-3.5")}</a>`
+          : `<p class="text-steel text-sm py-4">Belum ada komplain untuk pesanan ini.</p>`}
       </div>`)}
     </div>
 
     ${nextSteps.length ? `
-      <details class="mt-6 rounded-2xl border-2 border-dashed border-petrol/35 bg-gradient-to-r from-petrol-light/40 to-indigo-50/40 overflow-hidden" open>
-        <summary class="cursor-pointer px-5 py-3.5 font-display font-bold text-sm text-petrol-dark flex items-center gap-2 select-none">
-          ${icon("sparkles", "w-4 h-4 text-petrol")}
-          <span>Panel Simulasi Modul Lain (Mode Demo / Latihan)</span>
+      <details class="mt-6 rounded-lg border border-dashed border-slate-300 bg-white overflow-hidden">
+        <summary class="cursor-pointer px-4 py-3 font-medium text-sm text-ink flex items-center gap-2 select-none hover:bg-slate-50">
+          ${icon("sliders", "w-4 h-4 text-steel")}
+          <span>Simulasi modul lain (untuk demo)</span>
         </summary>
-        <div class="px-5 pb-5 pt-1">
-          <p class="text-xs text-slate-600 mb-3 leading-relaxed">Di sistem asli, langkah ini dilakukan oleh aplikasi <strong>${o.status === "SHIPPED" ? "Keuangan" : "SCM"}</strong> dengan memanggil
-            <code class="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-petrol-dark font-mono">${o.status === "SHIPPED"
+        <div class="px-4 pb-4 pt-2 border-t border-slate-100">
+          <p class="text-xs text-steel mb-3 leading-relaxed">Di sistem asli, langkah ini dilakukan oleh aplikasi ${o.status === "SHIPPED" ? "Keuangan" : "SCM"} dengan memanggil
+            <code class="px-1.5 py-0.5 rounded bg-slate-100 text-ink font-mono">${o.status === "SHIPPED"
               ? `POST /api/v1/external/invoices/${esc(o.invoice_number || "{invoice_no}")}/payment-callback`
-              : `PATCH /v1/sales-orders/${o.id}/status`}</code> beserta header <code class="px-1.5 py-0.5 rounded bg-white border border-slate-200 font-mono">X-API-Key</code>.</p>
+              : `PATCH /v1/sales-orders/${o.id}/status`}</code> beserta header <code class="px-1.5 py-0.5 rounded bg-slate-100 font-mono">X-API-Key</code>.</p>
           <div class="flex flex-wrap gap-2">
             ${nextSteps.map(([status, module]) => `
-              <button class="btn ${status === "PAID" ? "btn-primary" : "btn-secondary"}" data-sim="${status}" data-module="${module}">
+              <button class="btn btn-secondary btn-sm" data-sim="${status}" data-module="${module}">
                 ${status === "PAID"
-                  ? `${icon("wallet", "w-4 h-4")} Keuangan: kirim pembayaran lunas`
-                  : `${icon("truck", "w-4 h-4")} SCM: ubah ke ${esc(label("order", status))}`}
+                  ? "Keuangan: kirim pembayaran lunas"
+                  : `SCM: ubah ke ${esc(label("order", status))}`}
               </button>`).join("")}
           </div>
-          ${o.status === "READY_TO_SHIP" ? `<p class="text-xs text-steel mt-3">Saat status menjadi <strong>Dikirim</strong>, CRM otomatis meminta Keuangan menerbitkan invoice (+PPN 11%).</p>` : ""}
+          ${o.status === "READY_TO_SHIP" ? `<p class="text-xs text-steel mt-2.5">Saat status menjadi Dikirim, CRM otomatis meminta Keuangan menerbitkan invoice (+PPN 11%).</p>` : ""}
         </div>
       </details>` : ""}
   `);

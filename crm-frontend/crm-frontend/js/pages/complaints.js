@@ -8,9 +8,9 @@ import { openComplaintForm } from "./sales-orders.js";
 
 const RANK = { OPEN: 0, IN_PROGRESS: 1, REPLACEMENT_SENT: 2, RESOLVED: 3 };
 const PRIORITY_BORDER = {
-  HIGH: "border-l-4 border-l-rose-500",
-  MEDIUM: "border-l-4 border-l-amber-500",
-  LOW: "border-l-4 border-l-slate-300",
+  HIGH: "border-l-[3px] border-l-red-600",
+  MEDIUM: "border-l-[3px] border-l-amber-500",
+  LOW: "border-l-[3px] border-l-slate-300",
 };
 
 function nextStatusOptions(current) {
@@ -21,34 +21,34 @@ function nextStatusOptions(current) {
 
 function decisionInfo(c) {
   if (!c.decision) return "";
-  const money = c.credit_amount ? ` <span class="font-display font-bold text-ink">${rupiah(c.credit_amount)}</span>` : "";
+  const money = c.credit_amount ? ` <span class="font-semibold text-sm text-ink">${rupiah(c.credit_amount)}</span>` : "";
   const note = c.credit_note_id
-    ? `<span class="text-xs font-mono font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">CN ${esc(c.credit_note_id)}</span>`
+    ? `<span class="text-xs font-mono font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">CN ${esc(c.credit_note_id)}</span>`
     : c.decision === "POTONGAN_HARGA"
-      ? `<span class="text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md">Credit note belum terkirim</span>`
+      ? `<span class="text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">${c.sync_status === "PENDING_APPROVAL" ? "Menunggu approval Keuangan" : "Credit note belum terkirim"}</span>`
       : "";
   return `<div class="flex flex-wrap items-center gap-2 mt-2">${badge("decision", c.decision)}${money}${note}</div>`;
 }
 
 export async function renderComplaints(container) {
   const app = mount(container, `
-    ${pageHeader("Komplain Pelanggan", "Keluhan per sales order. Komplain kualitas wajib nomor lot dan otomatis diteruskan ke SCM.",
+    ${pageHeader("Komplain", "Keluhan pelanggan per pesanan. Komplain kualitas wajib nomor lot dan diteruskan ke SCM.",
       `<button class="btn btn-primary" id="add">${icon("plus", "w-4 h-4")} Catat komplain</button>`)}
 
     <div id="kpi-row" class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-5"></div>
 
-    <div class="surface-card p-3.5 mb-5">
+    <div class="surface-card p-3 mb-5">
       <form id="filters" class="flex flex-wrap items-center gap-2.5">
         <select class="field w-auto" name="status">${options("complaint", "", { blank: "Semua status" })}</select>
         <select class="field w-auto" name="category">${options("category", "", { blank: "Semua kategori" })}</select>
         <select class="field w-auto" name="priority">${options("priority", "", { blank: "Semua prioritas" })}</select>
-        <label class="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-sm font-medium text-ink cursor-pointer">
+        <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-slate-50 border border-line text-sm text-ink cursor-pointer">
           <input type="checkbox" name="only_open" value="true"> Hanya belum selesai
         </label>
       </form>
     </div>
 
-    <div id="tickets" class="space-y-3.5"></div>
+    <div id="tickets" class="space-y-3"></div>
   `);
 
   const form = app.querySelector("#filters");
@@ -64,10 +64,10 @@ export async function renderComplaints(container) {
     const resolved = items.filter((c) => c.status === "RESOLVED").length;
 
     kpiRow.innerHTML = `
-      ${kpiCard({ title: "Komplain Terbuka", value: open.length, note: "Menunggu penyelesaian", iconName: "complaints", tone: open.length ? "amber" : "emerald" })}
-      ${kpiCard({ title: "Prioritas Tinggi", value: highOpen, note: "Terbuka & butuh aksi cepat", iconName: "shield", tone: highOpen ? "rose" : "emerald" })}
-      ${kpiCard({ title: "Ditangani SCM", value: scmCount, note: "Komplain kualitas diteruskan", iconName: "truck", tone: "indigo" })}
-      ${kpiCard({ title: "Selesai", value: resolved, note: `Dari ${items.length} total komplain`, iconName: "checkCircle", tone: "teal" })}
+      ${kpiCard({ title: "Komplain Terbuka", value: open.length, note: "Menunggu penyelesaian", tone: open.length ? "warn" : "neutral" })}
+      ${kpiCard({ title: "Prioritas Tinggi", value: highOpen, note: "Terbuka saat ini", tone: highOpen ? "danger" : "neutral" })}
+      ${kpiCard({ title: "Ditangani SCM", value: scmCount, note: "Kategori kualitas", tone: "brand" })}
+      ${kpiCard({ title: "Selesai", value: resolved, note: `Dari ${items.length} total komplain`, tone: "ok" })}
     `;
   }
 
@@ -78,7 +78,7 @@ export async function renderComplaints(container) {
       return `<button class="btn btn-primary btn-sm" data-forward="${c.id}">Teruskan ke SCM</button>`;
     }
     if (c.forwarded_to_scm) {
-      return `<button class="btn btn-secondary btn-sm" data-sim="${c.id}" title="Untuk demo: berperan sebagai SCM">${icon("sparkles", "w-3.5 h-3.5")} Simulasi SCM</button>`;
+      return `<button class="btn btn-secondary btn-sm" data-sim="${c.id}" title="Untuk demo: berperan sebagai SCM">Simulasi SCM</button>`;
     }
     return `<button class="btn btn-secondary btn-sm" data-update="${c.id}">Perbarui</button>`;
   }
@@ -103,49 +103,45 @@ export async function renderComplaints(container) {
       list = await api.get("/complaints", params);
       renderKpis(list);
       if (!list.length) {
-        tickets.innerHTML = panel(`<div class="py-14 text-center text-steel">
-          <span class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-500 inline-flex items-center justify-center mb-2">${icon("checkCircle", "w-6 h-6")}</span>
-          <p class="font-medium text-ink">Tidak ada komplain dengan filter ini</p>
-          <p class="text-sm mt-1">Klik "Catat komplain" jika ada keluhan baru dari pelanggan.</p>
-        </div>`);
+        tickets.innerHTML = panel(`<p class="py-12 text-center text-steel text-sm">Tidak ada komplain dengan filter ini.</p>`);
         return;
       }
 
       tickets.innerHTML = list.map((c) => `
-        <article class="surface-card p-5 ${PRIORITY_BORDER[c.priority] || ""} transition-shadow hover:shadow-card-hover">
+        <article class="surface-card p-4 sm:p-5 ${PRIORITY_BORDER[c.priority] || ""}">
           <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
             <div class="min-w-0 flex-1">
               <div class="flex flex-wrap items-center gap-2">
-                <span class="font-mono font-bold text-xs px-2.5 py-1 rounded-lg bg-slate-100 text-ink">${esc(c.complaint_number)}</span>
+                <span class="font-mono font-semibold text-xs text-ink">${esc(c.complaint_number)}</span>
                 ${badge("complaint", c.status)}
                 ${badge("priority", c.priority)}
                 ${badge("category", c.category)}
-                ${c.lot_no ? `<span class="text-xs font-mono font-semibold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200">Lot: ${esc(c.lot_no)}</span>` : ""}
+                ${c.lot_no ? `<span class="text-xs font-mono px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-line">Lot: ${esc(c.lot_no)}</span>` : ""}
               </div>
 
-              <p class="text-sm font-medium text-ink mt-3 leading-relaxed">${esc(c.description)}</p>
+              <p class="text-sm text-ink mt-2.5 leading-relaxed">${esc(c.description)}</p>
 
-              <div class="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-steel">
-                <span>Pesanan: <a class="text-petrol font-semibold hover:underline font-mono" href="#/sales-orders/${c.sales_order_id}">${esc(c.order_number)}</a> (${esc(c.customer_name)})</span>
-                <span>Penanganan: <strong class="text-ink">${c.forwarded_to_scm ? `SCM${c.scm_reference_id ? ` • ${esc(c.scm_reference_id)}` : ""}` : (c.category === "QUALITY" ? "Belum terkirim ke SCM" : "Tim CRM")}</strong></span>
+              <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-steel">
+                <span>Pesanan: <a class="text-brand font-medium hover:underline font-mono" href="#/sales-orders/${c.sales_order_id}">${esc(c.order_number)}</a> (${esc(c.customer_name)})</span>
+                <span>Penanganan: <strong class="text-ink font-medium">${c.forwarded_to_scm ? `SCM${c.scm_reference_id ? ` • ${esc(c.scm_reference_id)}` : ""}` : (c.category === "QUALITY" ? "Belum terkirim ke SCM" : "Tim CRM")}</strong></span>
                 <span>Diperbarui: ${fmtDateTime(c.updated_at)}</span>
               </div>
 
               ${decisionInfo(c)}
 
               ${c.resolution_note ? `
-                <div class="mt-3 rounded-xl bg-slate-50 border border-slate-200/80 px-3.5 py-2.5 text-xs text-slate-600 whitespace-pre-line">
+                <div class="mt-3 rounded-lg bg-slate-50 border border-line px-3 py-2 text-xs text-slate-600 whitespace-pre-line">
                   ${esc(c.resolution_note)}
                 </div>` : ""}
             </div>
 
-            <div class="flex flex-wrap lg:flex-col items-stretch sm:items-end gap-2 shrink-0">
+            <div class="flex flex-wrap lg:flex-col items-stretch sm:items-end gap-1.5 shrink-0">
               ${allActions(c)}
             </div>
           </div>
         </article>`).join("");
     } catch (err) {
-      tickets.innerHTML = panel(`<p class="text-center text-rose-600 py-10 text-sm">${esc(err.message)}</p>`);
+      tickets.innerHTML = panel(`<p class="text-center text-red-600 py-10 text-sm">${esc(err.message)}</p>`);
     }
   }
   form.addEventListener("change", load);
@@ -198,7 +194,7 @@ export async function renderComplaints(container) {
       title: `Simulasi SCM: ${c.complaint_number}`,
       submitText: "Kirim pembaruan",
       body: `
-        <p class="text-xs text-steel bg-slate-50 border border-slate-200 rounded-lg p-2.5">Di sistem asli, SCM memanggil <code>PATCH /v1/crm/complaints/${esc(c.complaint_number)}/status</code> dengan header <code>X-API-Key</code>.</p>
+        <p class="text-xs text-steel bg-slate-50 border border-line rounded-md p-2.5">Di sistem asli, SCM memanggil <code>PATCH /v1/crm/complaints/${esc(c.complaint_number)}/status</code> dengan header <code>X-API-Key</code>.</p>
         ${field("Status penanganan", `<select class="field" name="status">${c.status === "RESOLVED"
           ? `<option value="RESOLVED">${esc(label("complaint", "RESOLVED"))}</option>` : nextStatusOptions(c.status)}</select>`)}
         ${c.scm_decision ? "" : field("Keputusan SCM", `<select class="field" name="decision"><option value="">Belum diputuskan</option>
@@ -248,6 +244,7 @@ export async function renderComplaints(container) {
     btn.disabled = true;
     const result = await runAction(() => api.post(`/complaints/${btn.dataset.credit}/credit-note`));
     if (result?.sync_status === "PENDING_APPROVAL") toast("Credit note menunggu approval Keuangan", "warn");
+    else if (result) toast("Credit note diterbitkan di Keuangan");
     load();
   });
 

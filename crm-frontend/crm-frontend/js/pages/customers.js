@@ -1,6 +1,6 @@
 import { api } from "../api.js";
 import {
-  avatar, backLink, badge, confirmAction, emptyRow, esc, field, fmtDate, icon, infoRow, kpiCard,
+  avatar, backLink, badge, confirmAction, esc, field, fmtDate, icon, infoRow, kpiCard,
   mount, on, openForm, options, pageHeader, panel, rupiah, rupiahCompact, runAction, toast,
 } from "../ui.js";
 
@@ -29,8 +29,8 @@ function contactFields(c = {}) {
       ${field("Telepon", `<input class="field" name="phone" value="${esc(c.phone)}">`)}
       ${field("Email", `<input class="field" name="email" type="email" value="${esc(c.email)}">`)}
     </div>
-    <label class="flex items-center gap-2 text-sm font-medium text-ink pt-1">
-      <input type="checkbox" class="rounded border-slate-300" name="is_primary" ${c.is_primary ? "checked disabled" : ""}> Jadikan kontak utama
+    <label class="flex items-center gap-2 text-sm text-ink pt-1">
+      <input type="checkbox" name="is_primary" ${c.is_primary ? "checked disabled" : ""}> Jadikan kontak utama
     </label>`;
 }
 
@@ -41,8 +41,8 @@ export function openCustomerForm({ customer, onSaved }) {
     submitText: isEdit ? "Simpan perubahan" : "Tambah pelanggan",
     wide: true,
     body: customerFields(customer) + (isEdit ? "" : `
-      <fieldset class="border-t border-slate-200 pt-4">
-        <legend class="font-display font-bold text-sm text-ink pr-2">Kontak utama (PIC)</legend>
+      <fieldset class="border-t border-line pt-4">
+        <legend class="text-sm font-semibold text-ink pr-2">Kontak utama (PIC)</legend>
         <div class="grid sm:grid-cols-2 gap-4 mt-2">
           ${field("Nama PIC", `<input class="field" name="contact_name">`)}
           ${field("Jabatan", `<input class="field" name="contact_position">`)}
@@ -81,12 +81,12 @@ export async function renderCustomers(container) {
   let lastList = [];
 
   const app = mount(container, `
-    ${pageHeader("Pelanggan", "Direktori perusahaan B2B & distributor beserta limit kredit dan kontak PIC.",
+    ${pageHeader("Pelanggan", "Data perusahaan B2B dan distributor beserta limit kredit dan kontak PIC.",
       `<button class="btn btn-primary" id="add">${icon("plus", "w-4 h-4")} Tambah pelanggan</button>`)}
 
-    <div id="kpi-row" class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6"></div>
+    <div id="kpi-row" class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-5"></div>
 
-    <div class="surface-card p-3.5 mb-5 flex flex-col md:flex-row md:items-center justify-between gap-3">
+    <div class="surface-card p-3 mb-5 flex flex-col md:flex-row md:items-center justify-between gap-3">
       <form id="filters" class="flex flex-wrap items-center gap-2.5 flex-1">
         <div class="relative flex-1 min-w-[200px] max-w-xs">
           <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">${icon("search", "w-4 h-4")}</span>
@@ -117,20 +117,16 @@ export async function renderCustomers(container) {
     const totalLimit = list.filter((c) => c.is_active).reduce((sum, c) => sum + (c.credit_limit || 0), 0);
 
     kpiRow.innerHTML = `
-      ${kpiCard({ title: "Total Pelanggan", value: list.length, note: `${list.length - activeCount} nonaktif`, iconName: "customers", tone: "teal" })}
-      ${kpiCard({ title: "Pelanggan Aktif", value: activeCount, note: "Bisa dibuatkan quotation", iconName: "checkCircle", tone: "emerald" })}
-      ${kpiCard({ title: "Segmen", value: `${b2bCount} / ${distCount}`, note: "B2B vs Distributor", iconName: "building", tone: "indigo" })}
-      ${kpiCard({ title: "Total Limit Aktif", value: rupiahCompact(totalLimit), note: rupiah(totalLimit), iconName: "wallet", tone: "violet" })}
+      ${kpiCard({ title: "Total Pelanggan", value: list.length, note: `${list.length - activeCount} nonaktif` })}
+      ${kpiCard({ title: "Pelanggan Aktif", value: activeCount, note: "Dapat dibuatkan quotation", tone: "ok" })}
+      ${kpiCard({ title: "Segmen", value: `${b2bCount} / ${distCount}`, note: "B2B / Distributor" })}
+      ${kpiCard({ title: "Total Limit Aktif", value: rupiahCompact(totalLimit), note: rupiah(totalLimit), tone: "brand" })}
     `;
   }
 
   function renderView() {
     if (!lastList.length) {
-      listArea.innerHTML = panel(`<div class="py-14 text-center text-steel">
-        <span class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 inline-flex items-center justify-center mb-2">${icon("customers", "w-6 h-6")}</span>
-        <p class="font-medium text-ink">Tidak ada pelanggan yang cocok</p>
-        <p class="text-sm mt-1">Ubah filter pencarian atau tambahkan pelanggan baru.</p>
-      </div>`);
+      listArea.innerHTML = panel(`<p class="py-12 text-center text-steel text-sm">Tidak ada pelanggan yang cocok dengan filter.</p>`);
       return;
     }
 
@@ -138,30 +134,30 @@ export async function renderCustomers(container) {
       listArea.innerHTML = `
         <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
           ${lastList.map((c) => `
-            <article class="surface-card p-5 cursor-pointer hover:shadow-card-hover hover:-translate-y-0.5 transition-all flex flex-col justify-between gap-4 ${c.is_active ? "" : "opacity-75"}" data-id="${c.id}" tabindex="0">
+            <article class="surface-card p-4 cursor-pointer hover:border-slate-300 transition-colors flex flex-col justify-between gap-4 ${c.is_active ? "" : "opacity-75"}" data-id="${c.id}" tabindex="0">
               <div>
                 <div class="flex items-start justify-between gap-3">
                   <div class="flex items-center gap-3 min-w-0">
                     ${avatar(c.name, "md", c.code)}
                     <div class="min-w-0">
-                      <span class="inline-block text-[11px] font-mono font-semibold text-steel bg-slate-100 px-2 py-0.5 rounded">${esc(c.code)}</span>
-                      <h3 class="font-display font-bold text-ink mt-1 leading-snug truncate">${esc(c.name)}</h3>
+                      <span class="text-[11px] font-mono font-medium text-steel">${esc(c.code)}</span>
+                      <h3 class="font-semibold text-sm text-ink leading-snug truncate mt-0.5">${esc(c.name)}</h3>
                     </div>
                   </div>
                   ${badge("active", c.is_active)}
                 </div>
 
-                <div class="mt-4 space-y-1.5 text-xs text-steel">
-                  <p class="flex items-center gap-2">${icon("phone", "w-3.5 h-3.5 text-slate-400")}<span>${esc(c.phone || "Belum ada telepon")}</span></p>
-                  <p class="flex items-center gap-2 truncate">${icon("mail", "w-3.5 h-3.5 text-slate-400")}<span class="truncate">${esc(c.email || "Belum ada email")}</span></p>
+                <div class="mt-3.5 space-y-1 text-xs text-steel">
+                  <p class="flex items-center gap-2">${icon("phone", "w-3.5 h-3.5 text-slate-400")}<span>${esc(c.phone || "-")}</span></p>
+                  <p class="flex items-center gap-2 truncate">${icon("mail", "w-3.5 h-3.5 text-slate-400")}<span class="truncate">${esc(c.email || "-")}</span></p>
                 </div>
               </div>
 
-              <div class="pt-3.5 border-t border-slate-100 flex items-center justify-between gap-2">
+              <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
                 ${badge("customerType", c.customer_type)}
                 <div class="text-right">
                   <p class="text-[11px] text-steel">Limit kredit</p>
-                  <p class="font-display font-bold text-sm text-ink tabular-nums">${rupiah(c.credit_limit)}</p>
+                  <p class="font-semibold text-sm text-ink tabular-nums">${rupiah(c.credit_limit)}</p>
                 </div>
               </div>
             </article>`).join("")}
@@ -174,10 +170,10 @@ export async function renderCustomers(container) {
       <tbody>${lastList.map((c) => `
         <tr class="clickable" data-id="${c.id}" tabindex="0">
           <td>
-            <div class="flex items-center gap-3">
+            <div class="flex items-center gap-2.5">
               ${avatar(c.name, "sm", c.code)}
               <div>
-                <p class="font-semibold text-ink">${esc(c.name)}</p>
+                <p class="font-medium text-ink">${esc(c.name)}</p>
                 <p class="text-xs font-mono text-steel">${esc(c.code)}</p>
               </div>
             </div>
@@ -199,7 +195,7 @@ export async function renderCustomers(container) {
       renderKpis(lastList);
       renderView();
     } catch (err) {
-      listArea.innerHTML = panel(`<p class="text-center text-rose-600 py-10 text-sm">${esc(err.message)}</p>`);
+      listArea.innerHTML = panel(`<p class="text-center text-red-600 py-10 text-sm">${esc(err.message)}</p>`);
     }
   }
 
@@ -237,13 +233,13 @@ export async function renderCustomerDetail(container, id) {
   ]);
   const debt = aging && aging.customers[0];
   const debtSummary = !aging
-    ? { value: "Offline", note: "Keuangan tidak bisa dihubungi", tone: "amber" }
+    ? { value: "Tidak terhubung", note: "Keuangan tidak bisa dihubungi", tone: "warn" }
     : !debt
-      ? { value: "Rp0", note: "Bebas piutang di Keuangan", tone: "emerald" }
+      ? { value: "Rp0", note: "Tidak ada piutang di Keuangan", tone: "ok" }
       : {
           value: rupiah(debt.outstanding_minor),
           note: `Lewat jatuh tempo: ${rupiah(debt.overdue_minor)}`,
-          tone: debt.overdue_minor > 0 ? "rose" : "amber",
+          tone: debt.overdue_minor > 0 ? "danger" : "warn",
         };
   const reload = () => renderCustomerDetail(container, id).catch((err) => toast(err.message, "error"));
   const contacts = [...c.contacts].sort((a, b) => (b.is_primary - a.is_primary) || a.id - b.id);
@@ -251,18 +247,17 @@ export async function renderCustomerDetail(container, id) {
   const app = mount(container, `
     ${backLink("#/customers", "Kembali ke daftar pelanggan")}
 
-    <!-- Profile Header -->
-    <section class="surface-card p-5 md:p-6 mb-6">
+    <section class="surface-card p-5 mb-5">
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div class="flex items-center gap-4 min-w-0">
+        <div class="flex items-center gap-3.5 min-w-0">
           ${avatar(c.name, "lg", c.code)}
           <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-2 mb-1">
-              <span class="text-xs font-mono font-bold px-2 py-0.5 rounded bg-slate-100 text-steel">${esc(c.code)}</span>
+              <span class="text-xs font-mono font-semibold text-steel">${esc(c.code)}</span>
               ${badge("customerType", c.customer_type)}
               ${badge("active", c.is_active)}
             </div>
-            <h1 class="font-display text-2xl font-extrabold text-ink truncate">${esc(c.name)}</h1>
+            <h1 class="text-xl sm:text-2xl font-bold text-ink truncate">${esc(c.name)}</h1>
           </div>
         </div>
         <div class="flex flex-wrap gap-2 shrink-0">
@@ -273,23 +268,22 @@ export async function renderCustomerDetail(container, id) {
       </div>
 
       ${c.is_active ? "" : `
-        <div class="mt-4 rounded-xl bg-rose-50 border border-rose-200 px-4 py-3 text-sm text-rose-700 flex items-center gap-2.5">
+        <div class="mt-4 rounded-lg bg-red-50 border border-red-200 px-3.5 py-2.5 text-sm text-red-700 flex items-center gap-2">
           ${icon("complaints", "w-4 h-4")}
-          <span>Pelanggan nonaktif tidak bisa dibuatkan quotation atau pesanan baru. Riwayat lama tetap aman tersimpan.</span>
+          <span>Pelanggan nonaktif tidak bisa dibuatkan quotation baru. Riwayat transaksi lama tetap tersimpan.</span>
         </div>`}
     </section>
 
-    <!-- Ringkasan Finansial & Aktivitas -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-      ${kpiCard({ title: "Limit Kredit", value: rupiah(c.credit_limit), note: "Batas piutang disetujui", iconName: "shield", tone: "teal" })}
-      ${kpiCard({ title: "Piutang di Keuangan", value: debtSummary.value, note: debtSummary.note, iconName: "wallet", tone: debtSummary.tone })}
-      ${kpiCard({ title: "Quotation", value: quotations.length, note: "Penawaran tercatat", iconName: "quotations", tone: "indigo" })}
-      ${kpiCard({ title: "Sales Order", value: orders.length, note: "Pesanan tercatat", iconName: "orders", tone: "violet" })}
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-5">
+      ${kpiCard({ title: "Limit Kredit", value: rupiah(c.credit_limit), note: "Batas piutang", tone: "brand" })}
+      ${kpiCard({ title: "Piutang di Keuangan", value: debtSummary.value, note: debtSummary.note, tone: debtSummary.tone })}
+      ${kpiCard({ title: "Quotation", value: quotations.length, note: "Dokumen tercatat" })}
+      ${kpiCard({ title: "Sales Order", value: orders.length, note: "Pesanan tercatat" })}
     </div>
 
     <div class="grid lg:grid-cols-5 gap-6">
-      ${panel(`<div class="p-5 md:p-6">
-        <h2 class="font-display text-lg font-bold text-ink mb-3">Informasi Perusahaan</h2>
+      ${panel(`<div class="p-5">
+        <h2 class="text-base font-semibold text-ink mb-3">Informasi Perusahaan</h2>
         <dl>
           ${infoRow("Telepon", esc(c.phone || "-"))}
           ${infoRow("Email", esc(c.email || "-"))}
@@ -298,65 +292,62 @@ export async function renderCustomerDetail(container, id) {
         </dl>
       </div>`, "lg:col-span-2")}
 
-      ${panel(`<div class="p-5 md:p-6">
+      ${panel(`<div class="p-5">
         <div class="flex items-center justify-between gap-2 mb-4">
           <div>
-            <h2 class="font-display text-lg font-bold text-ink">Kontak PIC</h2>
-            <p class="text-xs text-steel">Orang yang dihubungi tim sales.</p>
+            <h2 class="text-base font-semibold text-ink">Kontak PIC</h2>
+            <p class="text-xs text-steel">Kontak penanggung jawab perusahaan.</p>
           </div>
           <button class="btn btn-secondary btn-sm" id="add-contact">${icon("plus", "w-3.5 h-3.5")} Tambah kontak</button>
         </div>
-        ${contacts.length ? `<div class="space-y-3">${contacts.map((k) => `
-          <div class="rounded-xl border ${k.is_primary ? "border-petrol/30 bg-petrol-light/35" : "border-slate-200 bg-slate-50/60"} p-3.5 flex flex-wrap items-start justify-between gap-3">
-            <div class="flex items-start gap-3 min-w-0">
-              ${avatar(k.name, "sm", `contact-${k.id}`)}
-              <div class="min-w-0">
-                <div class="flex flex-wrap items-center gap-2">
-                  <p class="font-semibold text-sm text-ink">${esc(k.name)}</p>
-                  ${k.is_primary ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-petrol text-white">Kontak Utama</span>` : ""}
-                </div>
-                <p class="text-xs text-steel mt-0.5">${esc(k.position || "Jabatan belum diisi")}</p>
-                <p class="text-xs text-slate-600 mt-1.5 flex flex-wrap gap-3">
-                  ${k.phone ? `<span class="inline-flex items-center gap-1">${icon("phone", "w-3 h-3 text-slate-400")} ${esc(k.phone)}</span>` : ""}
-                  ${k.email ? `<span class="inline-flex items-center gap-1">${icon("mail", "w-3 h-3 text-slate-400")} ${esc(k.email)}</span>` : ""}
-                  ${!k.phone && !k.email ? "-" : ""}
-                </p>
+        ${contacts.length ? `<div class="divide-y divide-slate-100">${contacts.map((k) => `
+          <div class="py-3 first:pt-0 last:pb-0 flex flex-wrap items-start justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <p class="font-semibold text-sm text-ink">${esc(k.name)}</p>
+                ${k.is_primary ? `<span class="text-[11px] font-medium px-2 py-0.5 rounded bg-brand-light text-brand border border-brand-border">Utama</span>` : ""}
               </div>
+              <p class="text-xs text-steel mt-0.5">${esc(k.position || "Jabatan belum diisi")}</p>
+              <p class="text-xs text-slate-600 mt-1 flex flex-wrap gap-3">
+                ${k.phone ? `<span class="inline-flex items-center gap-1">${icon("phone", "w-3 h-3 text-slate-400")} ${esc(k.phone)}</span>` : ""}
+                ${k.email ? `<span class="inline-flex items-center gap-1">${icon("mail", "w-3 h-3 text-slate-400")} ${esc(k.email)}</span>` : ""}
+                ${!k.phone && !k.email ? "-" : ""}
+              </p>
             </div>
             <div class="flex flex-wrap gap-1.5">
               ${k.is_primary ? "" : `<button class="btn btn-secondary btn-sm" data-primary="${k.id}">Jadikan utama</button>`}
               <button class="btn btn-secondary btn-sm" data-edit-contact="${k.id}">Ubah</button>
               <button class="btn btn-danger btn-sm" data-del-contact="${k.id}">Hapus</button>
             </div>
-          </div>`).join("")}</div>` : `<p class="text-steel text-sm py-6 text-center">Belum ada kontak PIC. Tambahkan agar tim sales tahu siapa yang dihubungi.</p>`}
+          </div>`).join("")}</div>` : `<p class="text-steel text-sm py-6 text-center">Belum ada kontak PIC.</p>`}
       </div>`, "lg:col-span-3")}
     </div>
 
     <div class="grid lg:grid-cols-2 gap-6 mt-6">
-      ${panel(`<div class="p-5 md:p-6">
+      ${panel(`<div class="p-5">
         <div class="flex items-center justify-between mb-3">
-          <h2 class="font-display text-lg font-bold text-ink">Riwayat Quotation</h2>
-          <span class="text-xs font-semibold text-steel">${quotations.length} dokumen</span>
+          <h2 class="text-base font-semibold text-ink">Quotation</h2>
+          <span class="text-xs text-steel">${quotations.length} dokumen</span>
         </div>
         ${quotations.length ? `<div class="overflow-x-auto"><table class="data-table"><tbody>${quotations.map((q) => `
           <tr class="clickable" onclick="location.hash='#/quotations/${q.id}'">
-            <td class="font-mono font-semibold text-petrol-dark">${esc(q.quotation_number)}</td>
-            <td class="num font-semibold">${rupiah(q.total)}</td>
+            <td class="font-mono font-semibold text-brand">${esc(q.quotation_number)}</td>
+            <td class="num font-medium">${rupiah(q.total)}</td>
             <td class="text-right">${badge("quotation", q.status)}</td>
-          </tr>`).join("")}</tbody></table></div>` : `<p class="text-steel text-sm py-4">Belum ada quotation untuk pelanggan ini.</p>`}
+          </tr>`).join("")}</tbody></table></div>` : `<p class="text-steel text-sm py-4">Belum ada quotation.</p>`}
       </div>`)}
 
-      ${panel(`<div class="p-5 md:p-6">
+      ${panel(`<div class="p-5">
         <div class="flex items-center justify-between mb-3">
-          <h2 class="font-display text-lg font-bold text-ink">Riwayat Sales Order</h2>
-          <span class="text-xs font-semibold text-steel">${orders.length} pesanan</span>
+          <h2 class="text-base font-semibold text-ink">Sales Order</h2>
+          <span class="text-xs text-steel">${orders.length} pesanan</span>
         </div>
         ${orders.length ? `<div class="overflow-x-auto"><table class="data-table"><tbody>${orders.map((o) => `
           <tr class="clickable" onclick="location.hash='#/sales-orders/${o.id}'">
-            <td class="font-mono font-semibold text-petrol-dark">${esc(o.order_number)}</td>
-            <td class="num font-semibold">${rupiah(o.total_amount)}</td>
+            <td class="font-mono font-semibold text-brand">${esc(o.order_number)}</td>
+            <td class="num font-medium">${rupiah(o.total_amount)}</td>
             <td class="text-right">${badge("order", o.status)}</td>
-          </tr>`).join("")}</tbody></table></div>` : `<p class="text-steel text-sm py-4">Belum ada pesanan untuk pelanggan ini.</p>`}
+          </tr>`).join("")}</tbody></table></div>` : `<p class="text-steel text-sm py-4">Belum ada pesanan.</p>`}
       </div>`)}
     </div>
   `);

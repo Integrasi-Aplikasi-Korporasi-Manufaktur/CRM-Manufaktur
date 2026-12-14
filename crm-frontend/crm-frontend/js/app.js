@@ -18,7 +18,7 @@ const topbarTitle = document.getElementById("topbar-title");
 const NAV_TITLES = {
   dashboard: "Dashboard",
   customers: "Pelanggan",
-  leads: "Lead & Pipeline",
+  leads: "Lead",
   quotations: "Quotation",
   "sales-orders": "Sales Order",
   complaints: "Komplain",
@@ -26,9 +26,8 @@ const NAV_TITLES = {
   settings: "Pengaturan",
 };
 
-// Render ikon sidebar dari pustaka SVG bersama
 document.querySelectorAll("[data-icon]").forEach((el) => {
-  el.innerHTML = icon(el.dataset.icon, "w-[1.1rem] h-[1.1rem]");
+  el.innerHTML = icon(el.dataset.icon, "w-[1rem] h-[1rem]");
 });
 
 function setMobileNav(open) {
@@ -85,7 +84,6 @@ async function route() {
 
 async function updateHealth() {
   const dot = document.getElementById("health-dot");
-  const ping = document.getElementById("health-ping");
   const text = document.getElementById("health-text");
   const mode = document.getElementById("health-mode");
   const pill = document.getElementById("topbar-mode-pill");
@@ -94,24 +92,22 @@ async function updateHealth() {
 
   try {
     const health = await checkHealth();
-    dot.className = "relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-400";
-    ping.classList.remove("hidden");
-    text.textContent = "Server API Aktif";
-    mode.textContent = health.mock_services ? "Mode Tiruan (Latihan)" : "Integrasi Modul Asli";
+    dot.className = "inline-block w-2 h-2 rounded-full bg-emerald-600 shrink-0";
+    text.textContent = "Server aktif";
+    mode.textContent = health.mock_services ? "Mode tiruan" : "Integrasi asli";
     if (pill) {
       pill.className = health.mock_services
-        ? "hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200"
-        : "hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200";
-      pill.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${health.mock_services ? "bg-amber-500" : "bg-emerald-500"}"></span>${health.mock_services ? "Mode Tiruan" : "Integrasi Asli"}`;
+        ? "hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200"
+        : "hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-emerald-50 text-emerald-800 border border-emerald-200";
+      pill.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${health.mock_services ? "bg-amber-600" : "bg-emerald-600"}"></span>${health.mock_services ? "Mode Tiruan" : "Integrasi Asli"}`;
     }
   } catch {
-    dot.className = "relative inline-flex rounded-full h-2.5 w-2.5 bg-rose-500";
-    ping.classList.add("hidden");
-    text.textContent = "Server Terputus";
+    dot.className = "inline-block w-2 h-2 rounded-full bg-red-600 shrink-0";
+    text.textContent = "Server terputus";
     mode.textContent = "Periksa backend port 8000";
     if (pill) {
-      pill.className = "hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200";
-      pill.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>Offline`;
+      pill.className = "hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-red-50 text-red-700 border border-red-200";
+      pill.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-red-600"></span>Offline`;
     }
   }
 }
